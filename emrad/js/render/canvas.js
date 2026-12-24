@@ -7,7 +7,7 @@ import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY } from '../physics/field.js'
 import { PALETTE } from './palette.js';
 
 const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
-const FRONT_EVERY = 1;                        // a wavefront is sent out every so often, in time units
+const FRONT_EVERY = 1;                        // a circle is sent out every so often, in time units
 const NEEDLE_GAP = 46;                         // the field arrows stand this far apart, in pixels
 const SEGMENT = 6;                            // no piece of a drawn line is much longer than this, in pixels
 const ARROW_APART = 55;                       // nor two arrowheads on a line nearer than this

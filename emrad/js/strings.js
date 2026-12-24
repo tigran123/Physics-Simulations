@@ -49,7 +49,8 @@ export const STRINGS = {
 
     'show.lines': 'Field lines',
     'show.count': 'Number of lines',
-    'show.fronts': 'Wavefronts',
+    'show.fronts': 'Light-speed circles',
+    'about.fronts': 'Not waves: marks of time. At regular moments a circle leaves the place where the charge is, whether it is moving or not, and spreads at the speed of light (in a medium, at c/n). It shows how far the news of that moment has got: the field on a circle is that of the charge as it was at the circle\'s centre. A charge at rest sends them out all the same, and nothing changes as they pass. A moving one crowds them ahead of itself, and one that outruns them piles them up on a cone.',
     'show.map': 'Field in colour',
     'map.off': 'None',
     'map.rad': 'Radiation field',
@@ -236,7 +237,8 @@ export const STRINGS = {
 
     'show.lines': 'Силовые линии',
     'show.count': 'Число линий',
-    'show.fronts': 'Волновые фронты',
+    'show.fronts': 'Круги со скоростью света',
+    'about.fronts': 'Это не волны, а отметки времени. Через равные промежутки из того места, где находится заряд — движется он или нет, — выходит круг и расширяется со скоростью света (в среде — c/n). Он показывает, как далеко дошла весть об этом моменте: поле на круге — это поле заряда, каким он был в центре круга. Покоящийся заряд посылает их точно так же, и при их прохождении ничего не меняется. Движущийся заряд сгущает их перед собой, а тот, что их обгоняет, собирает их на конусе.',
     'show.map': 'Поле в цвете',
     'map.off': 'Нет',
     'map.rad': 'Поле излучения',

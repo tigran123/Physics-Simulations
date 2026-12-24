@@ -142,6 +142,7 @@ export class Controls {
     // What the chosen map shows, in a sentence or two.  Faster than light in a medium
     // the field has no radiation part to be shown apart (the history integral gives the
     // whole of it), and "radiation field" is then the whole magnetic field.
+    $('fronts-about').hidden = !sim.show.fronts;         // what the circles are, while they are shown
     $('map-about').hidden = sim.show.map === 'off' || !sim.mapWorks;
     if (sim.show.map !== 'off') $('map-about').textContent = t(sim.show.map === 'rad' && !sim.exact ? 'about.rad.whole' : `about.${sim.show.map}`);
     $('show-gain').value = sim.show.gain;
