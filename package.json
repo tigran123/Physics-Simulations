@@ -1,0 +1,11 @@
+{
+  "name": "physics-simulations",
+  "private": true,
+  "description": "physics.ddns.net: interactive physics simulations. Static pages, no dependencies.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"emrad/tests/*.test.js\"",
+    "serve": "tools/serve.sh",
+    "shot": "node tools/shot.mjs"
+  }
+}

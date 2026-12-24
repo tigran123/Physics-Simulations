@@ -1,0 +1,16 @@
+# What is NOT the site.  deploy.sh copies everything under the repository's root that no
+# line here excludes, and removes from the server whatever is no longer here.
+
+- /.git/
+- /.gitignore
+- .claude/
+- /out/
+- /tools/
+- /deploy/
+- /node_modules/
+- /package.json
+- tests/
+- *.md
+
+# Written by deploy.sh on the server after the copy; the copy must leave it be.
+P /version.txt

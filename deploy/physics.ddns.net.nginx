@@ -1,0 +1,64 @@
+# The physics simulations, https://physics.ddns.net: static files, nothing proxied.
+#
+# Install as root:root 0644 at /etc/nginx/sites-available/physics.ddns.net, then:
+#
+#     sudo ln -s /etc/nginx/sites-available/physics.ddns.net /etc/nginx/sites-enabled/
+#     sudo nginx -t && sudo systemctl reload nginx
+#
+# The certificate must exist before that (deploy/README.md): `nginx -t` fails on a
+# certificate file that is not there, and a failed test leaves the old configuration
+# running, which is what it is for.
+#
+# Two rules this file must not break, the same as for the other sites on this host:
+#
+#   1. `no-sni-default` is the ONLY default_server on 443. Do not add another here.
+#   2. physics.ddns.net must appear in no other file's server_name. Two blocks claiming
+#      one name means the first parsed wins, silently.
+
+server {
+    listen 80;
+    server_name physics.ddns.net;
+    # Port 80 stays reachable for certbot's HTTP-01 challenge, as for the other sites.
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name physics.ddns.net;
+
+    ssl_certificate     /etc/letsencrypt/live/physics.ddns.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/physics.ddns.net/privkey.pem;
+
+    # Owned by the login user, readable by www-data; deploy/deploy.sh fills it.
+    root /var/www/physics;
+    index index.html;
+
+    # The site takes nothing from its readers.
+    client_max_body_size 1k;
+
+    # nginx.conf's `gzip on` names no types, so by itself it compresses HTML alone.
+    gzip_types text/css text/javascript application/javascript image/svg+xml application/json;
+
+    # All four at this level and none in a location: an add_header inside a location
+    # switches off every one inherited from here.
+    #
+    # no-cache: the names carry no hash (emrad/js/main.js is the same URL after every
+    # deploy), so a browser must ask each time; nginx answers 304 from the file's ETag.
+    add_header Cache-Control "no-cache" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    # The pages load nothing from anywhere else and have no inline script or style.
+    # tools/shot.mjs serves them under the same policy (its CSP constant): keep the two
+    # the same.  No frame-ancestors: a teacher may put a simulator in a page of theirs.
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'" always;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Nothing whose name starts with a dot is part of the site.
+    location ~ /\. {
+        return 404;
+    }
+}
