@@ -31,16 +31,29 @@ const CASES = [
   ['preset=cherenkov&beta=0.99&n=2.42&arrows=1', false],
   ['preset=circular&beta=0.9&radius=1.5&n=1.5', false],       // a spiral shock
   ['preset=kink&beta=0.9&n=1.33', null],                      // in and out of it: either
+  // Several charges: the shader must add their fields up as the JavaScript does.
+  ['preset=dipole', true],
+  ['preset=hertz', true],
+  ['preset=hertz&gap=1.5&beta=0.9&amp=1&map=s', true],
+  ['preset=pair&map=e&fronts=1', true],
+  ['preset=sources', true],
+  ['preset=sources&count=4&phase=60&sign=-1&lang=ru', true],
+  ['preset=ring&count=4&map=b&arrows=1&fronts=1', true],
+  ['preset=sources&count=3&beta=0.5&n=1.5', true],            // in glass, below its light speed
+  // Three charges faster than light in glass: the history integral, summed.  On the
+  // software renderer its first frames take over a second each, until the map has made
+  // its grid coarser: it is given longer to get going.
+  ['preset=ring&count=3&beta=0.9&n=1.5', false, 6000],
 ];
 const TOLERANCE = 5e-3;      // of the field's size; a float's rounding stays well inside it
 
 let failed = 0;
 const fail = (what) => { failed++; console.log('  FAIL  ' + what); };
 
-for (const [query, exact] of CASES) {
+for (const [query, exact, wait = 1500] of CASES) {
   const page = await open(`/emrad/?${query}&panel=0`);
   try {
-    await page.wait(1500);
+    await page.wait(wait);
     const r = await page.eval(`(() => {
       const { sim } = window.emrad;
       const test = window.emrad.selftest();
@@ -49,7 +62,7 @@ for (const [query, exact] of CASES) {
       const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let inked = 0;
       for (let i = 3; i < px.length; i += 4 * 97) if (px[i] > 0) inked++;
-      return { test, inked, n: sim.hist.n, fastest: sim.hist.maxSpeed(), exact: sim.exact, t: sim.t };
+      return { test, inked, n: sim.hist.n, fastest: Math.max(...sim.charges.map((c) => c.hist.maxSpeed())), exact: sim.exact, t: sim.t };
     })()`);
     const notes = [];
     if (r.test.skipped) notes.push(`field map not compared: ${r.test.skipped}`);
@@ -91,6 +104,32 @@ for (const [query, exact] of CASES) {
     if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`drag: shader differs from the reference by ${r.test.worst}`);
     for (const e of page.errors) fail(`drag: ${e}`);
     console.log(`${'a drag across the screen'.padEnd(64)} fastest ${r.fastest.toFixed(3)} c, shader vs reference ${r.test.skipped ? 'n/a' : r.test.worst.toExponential(1)}`);
+  } finally {
+    await page.close();
+  }
+}
+
+// Two charges that can be pulled: the pointer takes the nearer, and the other does not stir.
+{
+  const page = await open('/emrad/?preset=dipole&panel=0');
+  try {
+    await page.wait(400);
+    const at = await page.eval(`(() => { const v = window.emrad.sim.view; return [v.x0 + v.sx(1), v.y0 + v.sy(0)]; })()`);
+    await page.drag([[at[0] + 12, at[1] + 6], [at[0] + 150, at[1] - 130], [at[0] + 60, at[1] - 200], [at[0] + 190, at[1] - 110]], 1200);
+    await page.wait(300);
+    const r = await page.eval(`(() => {
+      const { sim } = window.emrad;
+      const now = (h) => { const o = h.slotOf(h.n - 1) * 6; return [h.buf[o], h.buf[o + 1]]; };
+      return { plus: now(sim.charges[0].hist), minus: now(sim.charges[1].hist), signs: sim.charges.map((c) => c.sign),
+        fastest: Math.max(...sim.charges.map((c) => c.hist.maxSpeed())), test: window.emrad.selftest() };
+    })()`);
+    if (r.signs.join() !== '1,-1') fail(`dipole: the signs are ${r.signs}`);
+    if (!(Math.hypot(r.minus[0] - 1, r.minus[1]) > 1)) fail(`dipole: the charge under the pointer did not move (${r.minus})`);
+    if (r.plus.join() !== '-1,0') fail(`dipole: the other charge moved, to ${r.plus}`);
+    if (!(r.fastest < 1)) fail(`dipole: a charge reached light speed (${r.fastest})`);
+    if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`dipole: shader differs from the reference by ${r.test.worst}`);
+    for (const e of page.errors) fail(`dipole: ${e}`);
+    console.log(`${'one of two charges pulled about'.padEnd(64)} fastest ${r.fastest.toFixed(3)} c, shader vs reference ${r.test.skipped ? 'n/a' : r.test.worst.toExponential(1)}`);
   } finally {
     await page.close();
   }

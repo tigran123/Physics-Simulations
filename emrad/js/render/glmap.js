@@ -9,12 +9,13 @@
 // coarse is settled by how long the frames take.
 
 import { VERTEX, EXACT, INTEGRAL } from './shaders.js';
-import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY, BV, BR } from '../physics/field.js';
+import { fieldSum, fieldIntegralSum } from '../physics/field.js';
+import { MAX_CHARGES } from '../physics/presets.js';
 import { PALETTE } from './palette.js';
 
 export const MAP_MODES = ['off', 'rad', 'e', 'b', 's'];
-const ROW = 1024;
-const COMMON = ['uHist', 'uN', 'uH', 'uCm', 'uSign', 'uCentre', 'uUnit', 'uMode', 'uGain', 'uRaw', 'uBack', 'uLight'];
+const ROW = 1024, BLOCK = 8;          // texels across, and rows to a charge: four of places and speeds, four of accelerations
+const COMMON = ['uHist', 'uN', 'uH', 'uCm', 'uCount', 'uSigns', 'uCentre', 'uUnit', 'uMode', 'uGain', 'uRaw', 'uBack', 'uLight'];
 
 export class FieldMap {
   constructor(canvas) {
@@ -22,7 +23,7 @@ export class FieldMap {
     this.data = null;
     this.ok = false;
     this.coarse = 2;             // screen pixels to one of the integral's, each way
-    this.slow = 0; this.calm = 0; this.patience = 600;
+    this.slow = 0; this.calm = 0; this.gross = 0; this.patience = 600;
     this.usedIntegral = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; });
     canvas.addEventListener('webglcontextrestored', () => this.init());
@@ -64,7 +65,9 @@ export class FieldMap {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.rows = 0;
+    this.data = new Float32Array(ROW * BLOCK * MAX_CHARGES * 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, BLOCK * MAX_CHARGES, 0, gl.RGBA, gl.FLOAT, null);
+    this.signs = new Float32Array(MAX_CHARGES);
     this.ok = true;
   }
 
@@ -74,25 +77,20 @@ export class FieldMap {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
   }
 
-  /** The history into the texture, positions relative to the camera's point. */
+  /** The charges' histories into the texture, positions relative to the camera's point. */
   upload(sim) {
-    const { hist, view } = sim, gl = this.gl;
-    const rows = Math.ceil(hist.cap / ROW);
-    if (rows !== 4) throw new Error('the shader expects a history of 4096 samples');
-    if (rows !== this.rows) {
-      this.rows = rows;
-      this.data = new Float32Array(ROW * rows * 2 * 4);
-      gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, rows * 2, 0, gl.RGBA, gl.FLOAT, null);
-    }
-    const d = this.data, b = hist.buf, second = ROW * rows * 4;
-    for (let j = 0; j < hist.n; j++) {
-      const o = hist.slotOf(j) * 6, k = j * 4;
-      d[k] = b[o] - view.cx; d[k + 1] = b[o + 1] - view.cy; d[k + 2] = b[o + 2]; d[k + 3] = b[o + 3];
-      d[second + k] = b[o + 4]; d[second + k + 1] = b[o + 5];
-    }
+    const { charges, view } = sim, gl = this.gl, d = this.data;
+    if (Math.ceil(sim.hist.cap / ROW) * 2 !== BLOCK) throw new Error('the shader expects histories of 4096 samples');
+    charges.forEach(({ hist }, c) => {
+      const b = hist.buf, first = c * ROW * BLOCK * 4, second = first + ROW * (BLOCK / 2) * 4;
+      for (let j = 0; j < hist.n; j++) {
+        const o = hist.slotOf(j) * 6, k = j * 4;
+        d[first + k] = b[o] - view.cx; d[first + k + 1] = b[o + 1] - view.cy; d[first + k + 2] = b[o + 2]; d[first + k + 3] = b[o + 3];
+        d[second + k] = b[o + 4]; d[second + k + 1] = b[o + 5];
+      }
+    });
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows * 2, gl.RGBA, gl.FLOAT, d);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, BLOCK * charges.length, gl.RGBA, gl.FLOAT, d, 0);
   }
 
   /** Readies the program that fits the state of things; returns where the buffer's pixels are. */
@@ -107,7 +105,9 @@ export class FieldMap {
     gl.uniform1i(u.uN, hist.n);
     gl.uniform1f(u.uH, hist.h);
     gl.uniform1f(u.uCm, sim.cm);
-    gl.uniform1f(u.uSign, sim.sign);
+    gl.uniform1i(u.uCount, sim.charges.length);
+    sim.charges.forEach((c, i) => { this.signs[i] = c.sign; });
+    gl.uniform1fv(u.uSigns, this.signs);
     // gl_FragCoord counts up from the bottom; the screen, down from the top.
     const centre = [(view.w / 2 + view.offX) * s, (view.h / 2 - view.offY) * (height / view.h)];
     const unit = 1 / (view.scale * s);
@@ -144,11 +144,18 @@ export class FieldMap {
    * there is time to spare, only whether there is too little; so after a long calm the
    * finer grid is simply tried again, and each time it proves too much, the calm asked
    * for before the next try is doubled.
+   *
+   * A quarter of a second is no frame at all (several charges faster than light, on a
+   * machine with no graphics card, take that and more): two such running and the grid is
+   * made coarser at once, without waiting to be sure.  Two, because one long frame is
+   * what a tab that slept wakes up with.
    */
   tune(ms) {
-    if (!this.usedIntegral) { this.slow = this.calm = 0; return; }
+    if (!this.usedIntegral) { this.slow = this.calm = this.gross = 0; return; }
+    this.gross = ms > 250 ? this.gross + 1 : 0;
     // A frame three times too long counts for more than one a little too long.
     if (ms > 26) { this.slow += ms > 80 ? 5 : ms > 45 ? 2 : 1; this.calm = 0; } else { this.calm++; if (ms < 20) this.slow = 0; }
+    if (this.gross >= 2) { this.slow = 21; this.gross = 0; }
     if (this.slow > 20 && this.coarse < 8) {
       this.coarse++;
       this.slow = 0;
@@ -160,8 +167,9 @@ export class FieldMap {
   }
 
   /**
-   * Renders the field's numbers into a small floating-point picture and compares each
-   * with what physics/field.js gives for the same point.  Returns the greatest
+   * Renders the field's numbers (of all the charges together) into a small
+   * floating-point picture and compares each with what physics/field.js gives for the
+   * same point.  Returns the greatest
    * difference, as a fraction of the field's size there.
    */
   selftest(sim, width = 64, height = 40) {
@@ -185,9 +193,8 @@ export class FieldMap {
     gl.deleteFramebuffer(fbo);
     gl.deleteTexture(target);
 
-    const out = new Float64Array(9), e = new Float64Array(3), t = hist.tLast;
-    const o = hist.slotOf(hist.n - 1) * 6;
-    const qx = hist.buf[o], qy = hist.buf[o + 1];
+    const e = new Float64Array(4), t = hist.tLast;
+    const at = sim.charges.map((c) => { const o = c.hist.slotOf(c.hist.n - 1) * 6; return [c.hist.buf[o], c.hist.buf[o + 1]]; });
     let worst = 0, worstAt = null, points = 0, largest = 0;
     const ref = [];
     for (let iy = 0; iy < height; iy++) {
@@ -195,17 +202,11 @@ export class FieldMap {
         // the pixel's centre, placed as the shader places it
         const x = view.cx + (ix + 0.5 - centre[0]) * unit;
         const y = view.cy + (iy + 0.5 - centre[1]) * unit;
-        if (Math.hypot(x - qx, y - qy) < 0.3) continue;       // too near the charge to compare
-        let ex, ey, bz, br;
-        if (sim.exact) {
-          fieldLW(hist, sim.cm, x, y, t, out, sim.from);
-          ex = out[EVX] + out[ERX]; ey = out[EVY] + out[ERY]; bz = out[BV] + out[BR]; br = out[BR];
-        } else {
-          fieldIntegral(hist, sim.cm, x, y, t, sim.sigma, e, sim.taper);
-          ex = e[0]; ey = e[1]; bz = br = e[2];
-        }
-        ref.push([(iy * width + ix) * 4, x, y, sim.sign * ex, sim.sign * ey, sim.sign * bz, sim.sign * br]);
-        largest = Math.max(largest, Math.hypot(ex, ey));
+        if (at.some(([qx, qy]) => Math.hypot(x - qx, y - qy) < 0.3)) continue;       // too near a charge to compare
+        if (sim.exact) fieldSum(sim.charges, sim.cm, x, y, t, e, sim.from);
+        else { fieldIntegralSum(sim.charges, sim.cm, x, y, t, sim.sigma, e, sim.taper); e[3] = e[2]; }
+        ref.push([(iy * width + ix) * 4, x, y, e[0], e[1], e[2], e[3]]);
+        largest = Math.max(largest, Math.hypot(e[0], e[1]));
       }
     }
     // The misfit is reckoned against the field at the point, or, where the field all but

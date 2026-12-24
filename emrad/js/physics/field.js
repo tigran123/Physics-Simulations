@@ -140,6 +140,43 @@ export function fieldIntegral(hist, cm, px, py, t, sigma, out, taper = 0) {
   return out;
 }
 
+// Several charges.  Maxwell's equations are linear: the field of several charges is the
+// sum of the fields each would have alone, each reckoned from its own retarded time.
+// (The energy is not such a sum: it goes as the field squared, and that is interference.)
+// `charges` are objects with a history `hist` and a `sign`, +1 or −1; every charge here
+// has the same size of charge.  Their histories keep step: sample j of one is of the
+// same moment as sample j of another.
+
+const one = new Float64Array(9);
+
+/**
+ * The exact field of several charges at (px, py) at time t; each must be slower than cm.
+ * `from` is as in fieldLW, the same sample for all.
+ *
+ *   out = [Ex, Ey, cm·Bz, cm·Bz of the radiation parts alone]
+ */
+export function fieldSum(charges, cm, px, py, t, out, from = 0) {
+  let ex = 0, ey = 0, bz = 0, br = 0;
+  for (const c of charges) {
+    fieldLW(c.hist, cm, px, py, t, one, from);
+    ex += c.sign * (one[EVX] + one[ERX]); ey += c.sign * (one[EVY] + one[ERY]);
+    bz += c.sign * (one[BV] + one[BR]); br += c.sign * one[BR];
+  }
+  out[0] = ex; out[1] = ey; out[2] = bz; out[3] = br;
+  return out;
+}
+
+/** The same by the history integral, for when some charge is or lately was faster than cm: out = [Ex, Ey, cm·Bz]. */
+export function fieldIntegralSum(charges, cm, px, py, t, sigma, out, taper = 0) {
+  let ex = 0, ey = 0, bz = 0;
+  for (const c of charges) {
+    fieldIntegral(c.hist, cm, px, py, t, sigma, one, taper);
+    ex += c.sign * one[0]; ey += c.sign * one[1]; bz += c.sign * one[2];
+  }
+  out[0] = ex; out[1] = ey; out[2] = bz;
+  return out;
+}
+
 /**
  * The power the charge is radiating, by Liénard's formula, in units of q²/(4πε₀) c:
  *

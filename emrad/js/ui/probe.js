@@ -1,7 +1,7 @@
 // A probe: a point of the plane where the field is recorded as time goes by, and the
 // trace of what it recorded.  It stands still in the lab, as a detector would.
 
-import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY, BV, BR } from '../physics/field.js';
+import { fieldSum, fieldIntegralSum } from '../physics/field.js';
 import { PALETTE } from '../render/palette.js';
 
 const KEPT = 768;                       // samples: twelve time units at the simulator's step
@@ -28,7 +28,7 @@ export class Probe {
     this.t = 0; this.h = 1 / 64;        // when the newest sample was taken, and the time between two
     this.division = 1;                  // one division of the plot's grid, in the laboratory's units of field
     this.peak = 1e-6;
-    this.f = new Float64Array(9);
+    this.f = new Float64Array(4);
   }
 
   /** Where the probe stands until it is dragged. */
@@ -42,15 +42,9 @@ export class Probe {
   /** Records the field at the probe now.  Call once after every step of the simulator. */
   sample(sim) {
     const { hist, cm } = sim, f = this.f, now = this.now;
-    if (sim.exact) {
-      fieldLW(hist, cm, this.x, this.y, hist.tLast, f, sim.from);
-      now[0] = sim.sign * (f[EVX] + f[ERX]);
-      now[1] = sim.sign * (f[EVY] + f[ERY]);
-      now[2] = sim.sign * (f[BV] + f[BR]);
-    } else {
-      fieldIntegral(hist, cm, this.x, this.y, hist.tLast, sim.sigma, f, sim.taper);
-      now[0] = sim.sign * f[0]; now[1] = sim.sign * f[1]; now[2] = sim.sign * f[2];
-    }
+    if (sim.exact) fieldSum(sim.charges, cm, this.x, this.y, hist.tLast, f, sim.from);
+    else fieldIntegralSum(sim.charges, cm, this.x, this.y, hist.tLast, sim.sigma, f, sim.taper);
+    now[0] = f[0]; now[1] = f[1]; now[2] = f[2];
     this.t = hist.tLast; this.h = hist.h;
     const i = (this.head + this.n) % KEPT;
     this.ex[i] = now[0]; this.ey[i] = now[1]; this.b[i] = now[2];

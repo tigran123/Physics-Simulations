@@ -3,7 +3,7 @@
 
 import { History, STEP, CAPACITY, VX, VY } from './physics/trajectory.js';
 import { FieldLines } from './physics/lines.js';
-import { PRESETS, PRESET_IDS, defaults, makeMotion } from './physics/presets.js';
+import { PRESETS, ALL_IDS, MAX_CHARGES, defaults, makeMotion } from './physics/presets.js';
 import { SYSTEMS, PARTICLES, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physics/units.js';
 import { View } from './render/view.js';
 import { Painter } from './render/canvas.js';
@@ -29,15 +29,25 @@ const DEPTH = 0.5;           // the pond's depth, cm, unless the address says ot
 const DEPTH_MIN = 0.3, DEPTH_MAX = 30;
 const SQUARE = 2;            // and what one grid square is on the water, cm: a finger's size of scene
 
-const hist = new History(CAPACITY, STEP);
+// The charges there may be: each with a history of its own, and its own lines.  A motion
+// (a scene, physics/presets.js) takes as many as it has parts.  The first is the lead:
+// the charge the numbers are about, the one the camera follows, and all there is in a
+// motion of one charge; sim.hist, sim.lines and sim.sign are its own.
+const pool = Array.from({ length: MAX_CHARGES }, () => {
+  const h = new History(CAPACITY, STEP);
+  return { hist: h, lines: new FieldLines(h), sign: 1 };
+});
+const hist = pool[0].hist;
 const sim = {
   hist,
-  lines: new FieldLines(hist),
+  lines: pool[0].lines,
+  charges: [pool[0]],        // those in the motion in force, the lead first: { hist, lines, sign }
+  hists: [hist],             // and their histories, as the motion wants them
   view: new View(),
   theme: pickTheme(),        // 'light' or 'dark': the palette everything is drawn in
   n: 1,                      // the medium's refractive index; 1 is vacuum
   cm: 1,                     // the speed of light in it, 1/n
-  // Whether the exact field and its lines can be drawn: they can unless the charge is,
+  // Whether the exact field and its lines can be drawn: they can unless a charge is,
   // or lately was, faster than cm.  If it lately was, they can again from sample `from`
   // on, once the news of everything before that has left the screen.  Otherwise the
   // field is the history integral's, smoothed over the time `sigma`.
@@ -45,19 +55,20 @@ const sim = {
   from: 0,
   sigma: 0.1,
   taper: 128,
-  // Who the charge is, and its sign, which is that particle's: setParticle() keeps the
-  // two together.  The field knows only the sign; the mass is in the numbers.
+  // Who the lead charge is, and its sign, which is that particle's: setParticle() keeps
+  // the two together, and the other charges' signs with them (each is the lead's, or the
+  // opposite, as the motion says).  The field knows only the signs; the mass is in the numbers.
   particle: PARTICLE,
   sign: PARTICLES[PARTICLE].sign,
   preset: 'free',
-  params: Object.fromEntries(PRESET_IDS.map((id) => [id, defaults(id)])),
+  params: Object.fromEntries(ALL_IDS.map((id) => [id, defaults(id)])),
   motion: null,
   show: { ...SHOW },
   mapWorks: false,           // whether this browser can draw the coloured map at all
   paused: false,
   rate: RATE,
   t: 0,
-  pull: null,                // where the pointer is pulling the charge to, while it is
+  pull: null,                // { x, y, of }: where the pointer is pulling a charge to, and which, while it is
 
   // The Full view: formulae, numbers in real units, the probe.
   full: window.matchMedia('(min-width: 46rem)').matches,
@@ -112,12 +123,18 @@ function keep() {
 function setParticle(id) {
   sim.particle = id;
   sim.sign = PARTICLES[id].sign;
+  signs();
+}
+/** Gives every charge its sign: the lead's, or the opposite, as its part of the motion says. */
+function signs() {
+  if (!sim.motion) return;
+  sim.charges.forEach((c, i) => { c.sign = sim.sign * sim.motion.parts[i].sign; });
 }
 
 // The address says what is on the screen, so that a link to it shows the same.
 function readAddress() {
   const q = new URLSearchParams(location.search);
-  if (PRESET_IDS.includes(q.get('preset'))) sim.preset = q.get('preset');
+  if (ALL_IDS.includes(q.get('preset'))) sim.preset = q.get('preset');
   for (const [name, def] of Object.entries(PRESETS[sim.preset].params)) {
     const v = Number(q.get(name));
     if (q.has(name) && Number.isFinite(v)) sim.params[sim.preset][name] = Math.min(def.max, Math.max(def.min, v));
@@ -223,19 +240,26 @@ function sigma() {
 
 /**
  * Settles whether the exact field can be drawn (see `exact` in sim).  A sample is done
- * with when the light it sent has passed every corner of the screen.
+ * with when the light it sent has passed every corner of the screen.  With several
+ * charges it is all or none: the newest too-fast sample of any of them counts for all
+ * (their histories keep step, so one sample number serves).
  */
 function exactness() {
-  const { view, cm } = sim, last = sim.lines.fastSerial - hist.first;       // the newest too-fast sample
+  const { view, cm } = sim;
+  let last = -1;                                    // the newest too-fast sample
+  for (const c of sim.charges) last = Math.max(last, c.lines.fastSerial - c.hist.first);
   sim.from = 0; sim.exact = true;
   if (last < 0) return;
   sim.exact = false;
   if (last >= hist.n - 2) return;
-  const b = hist.buf, corners = [view.left, view.bottom, view.right, view.bottom, view.left, view.top, view.right, view.top];
-  for (let j = 0; j <= last + 1; j++) {
-    const o = hist.slotOf(j) * 6, reach = cm * (hist.n - 1 - j) * hist.h;
-    for (let c = 0; c < 8; c += 2) {
-      if (Math.hypot(corners[c] - b[o], corners[c + 1] - b[o + 1]) > reach) return;
+  const corners = [view.left, view.bottom, view.right, view.bottom, view.left, view.top, view.right, view.top];
+  for (const c of sim.charges) {
+    const b = c.hist.buf;
+    for (let j = 0; j <= last + 1; j++) {
+      const o = c.hist.slotOf(j) * 6, reach = cm * (hist.n - 1 - j) * hist.h;
+      for (let k = 0; k < 8; k += 2) {
+        if (Math.hypot(corners[k] - b[o], corners[k + 1] - b[o + 1]) > reach) return;
+      }
     }
   }
   sim.from = last + 1; sim.exact = true;
@@ -259,10 +283,13 @@ function tendPond(afresh = false) {
 
 /** Begins the motion in force from its beginning. */
 function start() {
-  sim.motion = makeMotion(sim.preset);
+  sim.motion = makeMotion(sim.preset, sim.params[sim.preset]);
+  sim.charges = pool.slice(0, sim.motion.parts.length);
+  sim.hists = sim.charges.map((c) => c.hist);
+  signs();
   if (sim.motion.turn) sim.motion.dir = sim.dir;
-  sim.motion.start(hist, sim.t, sim.params[sim.preset]);
-  sim.lines.seed(sim.cm);
+  sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);
+  for (const c of sim.charges) c.lines.seed(sim.cm);
   sim.pull = null;
   sim.view.cx = 0; sim.view.cy = 0;
   probe.clear();
@@ -273,13 +300,13 @@ function start() {
 
 function stepOnce() {
   sim.t += STEP;
-  sim.motion.step(hist, sim.t, sim.params[sim.preset]);
-  sim.lines.append(sim.cm);
+  sim.motion.step(sim.hists, sim.t, sim.params[sim.preset]);
+  for (const c of sim.charges) c.lines.append(sim.cm);
   if (sim.water.on && pond.pond) pond.advance(sim);
   if (sim.probeOn && sim.full) probe.sample(sim);
 }
 
-/** Where the camera looks: at the charge, or where it was, cutting ahead when the charge leaves. */
+/** Where the camera looks: at the lead charge, or where it was, cutting ahead when the charge leaves. */
 function camera() {
   const { view } = sim, other = sim.water.on ? sim.water.view : view;
   const o = hist.slotOf(hist.n - 1) * 6;
@@ -409,7 +436,7 @@ window.addEventListener('resize', layout);
 // --------------------------------------------------------------- the pointer
 
 let dragging = null;         // 'charge' or 'probe'
-let grip = sim.view;         // the pane the pointer went down in: the charge can be pulled in either
+let grip = sim.view;         // the pane the pointer went down in: a charge can be pulled in either
 function pullTo(e) {
   const view = grip;
   const x = Math.min(view.right - 0.3, Math.max(view.left + 0.3, view.wx(e.clientX - view.x0)));
@@ -419,7 +446,9 @@ function pullTo(e) {
     probe.clear();
     writeAddress();
   } else {
-    sim.pull = { x, y };
+    // A new hold is of the charge nearest the pointer, among those that can be pulled.
+    const of = sim.pull ? sim.pull.of : sim.motion.grab(sim.hists, x, y);
+    sim.pull = { x, y, of };
     sim.motion.pull(x, y);
   }
 }
@@ -427,7 +456,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button > 0) return;
   grip = sim.water.on && sim.water.view.holds(e.clientX, e.clientY) ? sim.water.view : sim.view;
   if (sim.full && sim.probeOn && grip === sim.view && probe.hit(sim.view, e.clientX - sim.view.x0, e.clientY - sim.view.y0)) dragging = 'probe';
-  else if (sim.preset === 'free') dragging = 'charge';
+  else if (sim.motion.pull) dragging = 'charge';
   else return;
   canvas.setPointerCapture(e.pointerId);
   document.body.classList.add('grabbing');
@@ -466,10 +495,15 @@ const act = {
   },
   param(name, value) {
     sim.params[sim.preset][name] = value;
-    // A steady motion with a new amplitude is another motion: its history is rewritten.
-    if (sim.motion.restartOnChange) {
-      sim.motion.start(hist, sim.t, sim.params[sim.preset]);
-      sim.lines.seed(sim.cm);
+    if (PRESETS[sim.preset].params[name].remake) {
+      // Another number of charges is another scene: begun afresh.
+      start();
+      controls.refresh();
+      physicsPanel.refresh();
+    } else if (sim.motion.restartOnChange) {
+      // A steady motion with a new amplitude is another motion: its history is rewritten.
+      sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);
+      for (const c of sim.charges) c.lines.seed(sim.cm);
       probe.clear();
       exactness();
     }
@@ -489,7 +523,7 @@ const act = {
   },
   medium(n) {
     setMedium(n);
-    sim.lines.seed(sim.cm);          // the same motion, against another light speed
+    for (const c of sim.charges) c.lines.seed(sim.cm);      // the same motion, against another light speed
     probe.clear();
     exactness();
     tendPond();                      // and the finger against the water's waves as the charge against light

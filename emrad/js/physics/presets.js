@@ -10,6 +10,11 @@
 //
 // Speeds are fractions of c, the light speed in vacuum; lengths and times are in the
 // simulator's units, where c = 1.
+//
+// A motion may be of several charges at once: a scene.  What makeMotion returns is always
+// a Scene, of one part or of up to MAX_CHARGES; each part is one of the motions below
+// with a history of its own, and a sign, which is the sign of its charge against the
+// first one's.  The first part is the lead: the charge the numbers are about.
 
 import { DraggedCharge } from './dynamics.js';
 
@@ -45,9 +50,31 @@ export const PRESETS = {
   atom:     { params: { loss: { min: 0, max: 3, step: 0.05, def: 1 } }, particle: 'electron' },
   hyperbolic: { params: { accel: { min: 0.1, max: 2, step: 0.05, def: 0.4 } } },
   random:   { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.7 } } },
+
+  // Several charges.  A slider marked `remake` changes how many there are, and the scene
+  // is made anew when it moves; `digits` is how its number is written.
+  dipole:   { params: {} },
+  hertz:    { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.4 },
+                        amp:  { min: 0.1, max: 3, step: 0.05, def: 0.5 },
+                        gap:  { min: 0, max: 3, step: 0.05, def: 0 } } },
+  pair:     { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.6 },
+                        tau:  { min: 0.2, max: 3, step: 0.05, def: 0.4 } } },
+  sources:  { params: { count: { min: 2, max: 4, step: 1, def: 2, remake: true, digits: 0 },
+                        beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.45 },
+                        amp:  { min: 0.05, max: 1, step: 0.01, def: 0.15 },
+                        sep:  { min: 0.5, max: 6, step: 0.05, def: 3 },
+                        phase: { min: -180, max: 180, step: 5, def: 0, digits: 0 } } },
+  ring:     { params: { count: { min: 1, max: 4, step: 1, def: 2, remake: true, digits: 0 },
+                        beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.5 },
+                        radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },
 };
 
 export const PRESET_IDS = ['free', 'uniform', 'kink', 'bump', 'harmonic', 'circular', 'atom', 'hyperbolic', 'random', 'cherenkov'];
+/** The scenes of several charges. */
+export const SCENE_IDS = ['dipole', 'hertz', 'pair', 'sources', 'ring'];
+export const ALL_IDS = [...PRESET_IDS, ...SCENE_IDS];
+/** No scene has more charges than this (the shader's loop, render/shaders.js, is as long). */
+export const MAX_CHARGES = 4;
 
 export function defaults(id) {
   const p = {};
@@ -55,7 +82,8 @@ export function defaults(id) {
   return p;
 }
 
-export function makeMotion(id) {
+/** The motion of one charge. */
+function single(id) {
   switch (id) {
     case 'uniform': case 'cherenkov': return new Cruise(false);
     case 'kink': return new Cruise(true);
@@ -69,13 +97,128 @@ export function makeMotion(id) {
   }
 }
 
+/**
+ * The motion called `id`, as a scene.  `p` is its sliders' values, wanted here only for
+ * how many charges there are to be.
+ */
+export function makeMotion(id, p = defaults(id)) {
+  switch (id) {
+    // A plus and a minus two units apart, at rest until one is pulled.
+    case 'dipole':
+      return new Scene([{ motion: new Free([-1, 0]) }, { motion: new Free([1, 0]), sign: -1 }]);
+    // Hertz's dipole: a plus and a minus swinging against each other along y, each the
+    // other's mirror image in the x axis.  With no gap between their middles they pass
+    // through each other twice a swing, and the dipole's moment through nothing.
+    case 'hertz':
+      return new Scene([{ motion: new Harmonic() }, { motion: new Harmonic(), sign: -1 }], {
+        axis: [0, 0, 0, 1],
+        layout([a, b], q) {
+          a.motion.y0 = q.gap / 2;
+          b.motion.y0 = -q.gap / 2; b.motion.flip = -1; b.motion.theta = a.motion.theta;
+        },
+      });
+    // A plus and a minus that part from one point, stop, come back and meet.
+    case 'pair':
+      return new Scene([{ motion: new Shuttle(1) }, { motion: new Shuttle(-1), sign: -1 }], { axis: [0, 0, 1, 0] });
+    // Like charges in a row along y, swinging along the row, each a phase step behind the
+    // one below it: an aerial of several elements.  Along the row, because that is the way
+    // such a charge does not radiate: what the row sends goes out to the sides, where
+    // there is something to see.
+    case 'sources':
+      return new Scene(Array.from({ length: p.count }, () => ({ motion: new Harmonic() })), {
+        axis: [0, 0, 0, 1],
+        layout(parts, q) {
+          const n = parts.length, lead = parts[0].motion;
+          parts.forEach(({ motion }, i) => {
+            motion.y0 = (i - (n - 1) / 2) * q.sep;
+            if (i) motion.theta = lead.theta - (i * q.phase * Math.PI) / 180;
+          });
+        },
+      });
+    // Like charges evenly round one circle.
+    case 'ring':
+      return new Scene(Array.from({ length: p.count }, () => ({ motion: new Circular() })), {
+        layout(parts) {
+          const n = parts.length, lead = parts[0].motion;
+          parts.forEach(({ motion }, i) => { if (i) motion.theta = lead.theta + (TWO_PI * i) / n; });
+        },
+      });
+    default:
+      return new Scene([{ motion: single(id) }]);
+  }
+}
+
+/**
+ * One motion or several, each with a history of its own, begun and stepped together.
+ *
+ * What the lead's motion can do, the scene can: be pulled by the pointer, turn round its
+ * circle, show a nucleus.  `axis`, if given, is [x, y, ux, uy]: a point and a direction
+ * of the one straight line all the charges stay on, which is what lets their field lines
+ * be drawn from a formula (flux.js).  `layout`, if given, is told the parts and the
+ * sliders before every start, and puts the parts where the sliders say.
+ */
+export class Scene {
+  constructor(parts, { axis = null, layout = null } = {}) {
+    this.parts = parts.map(({ motion, sign = 1 }) => ({ motion, sign }));
+    this.lead = this.parts[0].motion;
+    this.axis = axis;
+    this.layout = layout;
+    this.held = 0;                       // the part the pointer has hold of
+    if (this.parts.some((part) => part.motion.pull)) {
+      this.pull = (x, y) => this.parts[this.held].motion.pull(x, y);
+    }
+    if (this.lead.turn) {
+      this.turn = (dir) => { for (const { motion } of this.parts) motion.turn(dir); };
+    }
+    if (this.lead.nucleus) this.nucleus = this.lead.nucleus;
+  }
+  get restartOnChange() { return this.lead.restartOnChange; }
+  /** The angular frequency of what repeats, if anything does. */
+  get om() { return this.lead.om; }
+  get dir() { return this.lead.dir; }
+  set dir(d) { for (const { motion } of this.parts) if ('dir' in motion) motion.dir = d; }
+
+  /** `hists`: a history for each part, in order; a scene of one part may be given its history bare. */
+  start(hists, t, p) {
+    const hs = Array.isArray(hists) ? hists : [hists];
+    if (this.layout) this.layout(this.parts, p);
+    this.parts.forEach(({ motion }, i) => motion.start(hs[i], t, p));
+  }
+  step(hists, t, p) {
+    const hs = Array.isArray(hists) ? hists : [hists];
+    this.parts.forEach(({ motion }, i) => motion.step(hs[i], t, p));
+  }
+  /**
+   * The pointer, at (x, y), takes hold of the nearest charge that can be pulled; where
+   * the charges are is in their histories.  Returns which part that is.
+   */
+  grab(hists, x, y) {
+    let best = Infinity;
+    this.parts.forEach(({ motion }, i) => {
+      if (!motion.pull) return;
+      const h = hists[i], o = h.slotOf(h.n - 1) * 6, d = Math.hypot(h.buf[o] - x, h.buf[o + 1] - y);
+      if (d < best) { best = d; this.held = i; }
+    });
+    return this.held;
+  }
+}
+
+/** At rest at (x, y), for good. */
+class Rest {
+  constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+  get restartOnChange() { return false; }
+  start(hist, t) { atRest(hist, t, this.x, this.y); }
+  step(hist) { return hist.push(this.x, this.y, 0, 0, 0, 0); }
+}
+
 /** At rest until dragged; the pointer pulls it through a spring (dynamics.js). */
 class Free {
-  constructor() {
+  constructor(at = [0, 0]) {
+    this.at = at;                        // where it rests until it is pulled
     this.charge = new DraggedCharge();
     this.s = new Float64Array(6);
   }
-  start(hist, t, p, at = [0, 0]) {
+  start(hist, t, p, at = this.at) {
     this.charge.place(at[0], at[1]);
     atRest(hist, t, at[0], at[1]);
   }
@@ -150,12 +293,81 @@ Cruise.HALF = 3.5;      // the shuttle runs between −HALF and +HALF, near enou
 Cruise.REST = 7;        // and waits this long at each end, for the shell to get away
 
 /**
- * Up and down along y:  y = A sin θ,  θ̇ = ω = β/A,  so that β is the greatest speed.
- * A steady motion: `start` writes it into the whole history, and is called again, the
- * phase kept, when a slider moves.
+ * Out from the origin along x to REACH, a rest there, back, a rest at home, and again.
+ * `flip` = −1 is its mirror image, going the other way: the two together are a pair that
+ * parts and meets.
+ *
+ * Cruise follows a wanted speed and arrives near enough.  That will not do here: a plus
+ * and a minus that come to rest a hair apart are a dipole, and their field does not
+ * vanish.  So this motion is a programme written out in full.  The speed is taken up
+ * over the time τ along the smooth step
+ *
+ *     s(u) = 35u⁴ − 84u⁵ + 70u⁶ − 20u⁷,      u from 0 to 1,
+ *
+ * whose slope is 140 u³(1 − u)³: it begins and ends with no acceleration, and none of
+ * the acceleration's first two rates of change either, and it covers exactly half of
+ * what full speed would; then the speed is held at β; then laid down the same way.  The way out is therefore
+ * β(τ + the time at full speed), which is made REACH, and the way back is the way out
+ * reversed.  At home the charge is at 0 exactly, at rest exactly.
+ *
+ * New values of the sliders are taken up when it next leaves home.
+ */
+class Shuttle {
+  constructor(flip = 1) { this.flip = flip; }
+  get restartOnChange() { return false; }
+  start(hist, t, p) {
+    atRest(hist, t, 0, 0);
+    this.take(p);
+    this.clock = this.total - 1;          // it first leaves a moment after the start
+  }
+  take(p) {
+    this.beta = p.beta;
+    this.tau = Math.min(p.tau, Shuttle.REACH / p.beta);     // no longer than leaves the full speed some time
+    this.go = Shuttle.REACH / p.beta + this.tau;            // one way: τ up, REACH/β − τ at speed, τ down
+    this.total = 2 * (this.go + Shuttle.REST);
+  }
+  /** Place, speed and acceleration a time c into the way out: into `out`. */
+  out(c, out) {
+    const { beta, tau, go } = this;
+    const ramp = (u) => u * u * u * u * (35 + u * (-84 + u * (70 - 20 * u)));         // s
+    const gone = (u) => u * u * u * u * u * (7 + u * (-14 + u * (10 - 2.5 * u)));     // ∫ s
+    const push = (u) => { const w = u * (1 - u); return 140 * w * w * w; };           // s′
+    if (c < tau) {
+      const u = c / tau;
+      out[0] = beta * tau * gone(u); out[1] = beta * ramp(u); out[2] = (beta * push(u)) / tau;
+    } else if (c <= go - tau) {
+      out[0] = beta * (c - 0.5 * tau); out[1] = beta; out[2] = 0;
+    } else {
+      const u = (go - c) / tau;
+      out[0] = Shuttle.REACH - beta * tau * gone(u); out[1] = beta * ramp(u); out[2] = (-beta * push(u)) / tau;
+    }
+    return out;
+  }
+  step(hist, t, p) {
+    this.clock += hist.h;
+    if (this.clock >= this.total) { this.clock -= this.total; this.take(p); }
+    const c = this.clock, f = this.flip, s = Shuttle.s;
+    if (c < this.go) { this.out(c, s); return hist.push(f * s[0], 0, f * s[1], 0, f * s[2], 0); }
+    if (c < this.go + Shuttle.REST) return hist.push(f * Shuttle.REACH, 0, 0, 0, 0, 0);
+    const back = c - this.go - Shuttle.REST;
+    // the way out, run backwards: the same places, the speed reversed, the acceleration as it was
+    if (back < this.go) { this.out(this.go - back, s); return hist.push(f * s[0], 0, -f * s[1], 0, f * s[2], 0); }
+    return hist.push(0, 0, 0, 0, 0, 0);
+  }
+}
+Shuttle.REACH = 3;      // how far from home it goes
+Shuttle.REST = 7;       // and how long it rests at each end
+Shuttle.s = new Float64Array(3);
+
+/**
+ * Up and down along y:  y = y₀ + f A sin θ,  θ̇ = ω = β/A,  so that β is the greatest
+ * speed.  A steady motion: `start` writes it into the whole history, and is called again,
+ * the phase kept, when a slider moves.  The middle y₀ and the sense f = ±1 are for the
+ * scenes of several charges, which set them, and θ, before each start; alone it swings
+ * about the origin.
  */
 class Harmonic {
-  constructor() { this.theta = 0; }
+  constructor() { this.theta = 0; this.y0 = 0; this.flip = 1; }
   get restartOnChange() { return true; }
   start(hist, t, p) {
     this.amp = p.amp; this.om = p.beta / p.amp;
@@ -164,8 +376,8 @@ class Harmonic {
     for (let i = 0; i < n; i++) this.push(hist, this.theta + this.om * (i - (n - 1)) * hist.h);
   }
   push(hist, th) {
-    const A = this.amp, om = this.om;
-    return hist.push(0, A * Math.sin(th), 0, A * om * Math.cos(th), 0, -A * om * om * Math.sin(th));
+    const A = this.flip * this.amp, om = this.om;
+    return hist.push(0, this.y0 + A * Math.sin(th), 0, A * om * Math.cos(th), 0, -A * om * om * Math.sin(th));
   }
   step(hist) {
     this.theta = (this.theta + this.om * hist.h) % TWO_PI;

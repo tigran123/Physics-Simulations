@@ -109,9 +109,10 @@ export class Controls {
       input.id = `param-${name}`;
       input.min = def.min; input.max = def.max; input.step = def.step;
       input.value = sim.params[sim.preset][name];
-      out.textContent = this.num(Number(input.value));
+      const digits = def.digits ?? 2;                 // a number of things, or of degrees, has no decimals
+      out.textContent = this.num(Number(input.value), digits);
       input.addEventListener('input', () => {
-        out.textContent = this.num(Number(input.value));
+        out.textContent = this.num(Number(input.value), digits);
         this.act.param(name, Number(input.value));
       });
       row.append(label, out, input);
@@ -175,7 +176,7 @@ export class Controls {
     const play = $('play'), what = t(sim.paused ? 'time.play' : 'time.pause');
     play.title = what;
     play.setAttribute('aria-label', what);
-    document.body.classList.toggle('grab', sim.preset === 'free');
+    document.body.classList.toggle('grab', !!(sim.motion && sim.motion.pull));
     $('panel-toggle').setAttribute('aria-expanded', String(!$('panel').hidden));
     for (const b of $('view').querySelectorAll('button')) {
       b.setAttribute('aria-pressed', String((b.dataset.view === 'full') === sim.full));

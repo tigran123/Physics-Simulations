@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { History, fillHistory, STEP, CAPACITY } from '../js/physics/trajectory.js';
 import { DraggedCharge } from '../js/physics/dynamics.js';
 import { PRESETS, PRESET_IDS, defaults, makeMotion } from '../js/physics/presets.js';
-import { lissajous } from './paths.js';
+import { lissajous, misfit } from './paths.js';
 
 test('between samples the history gives position, velocity and acceleration of the true path', () => {
   const hist = fillHistory(new History(512, 1 / 32), lissajous, 0, 10);
@@ -34,22 +34,6 @@ test('a full history drops its oldest sample and keeps its times', () => {
   const s = hist.sample(hist.tFirst - 2, new Float64Array(6));
   assert.equal(s[0], 12 - 2);
 });
-
-// Whether stored velocities and accelerations belong to the stored path, by Simpson's
-// rule over two steps:  x₂ − x₀ = (h/3)(v₀ + 4v₁ + v₂), and the same for v from a.
-// Returns the greatest misfit of each.
-function misfit(hist) {
-  const b = hist.buf, h = hist.h;
-  let worstV = 0, worstA = 0;
-  for (let j = 1; j < hist.n - 1; j++) {
-    const o0 = hist.slotOf(j - 1) * 6, o1 = hist.slotOf(j) * 6, o2 = hist.slotOf(j + 1) * 6;
-    for (let c = 0; c < 2; c++) {
-      worstV = Math.max(worstV, Math.abs(b[o2 + c] - b[o0 + c] - (h / 3) * (b[o0 + 2 + c] + 4 * b[o1 + 2 + c] + b[o2 + 2 + c])));
-      worstA = Math.max(worstA, Math.abs(b[o2 + 2 + c] - b[o0 + 2 + c] - (h / 3) * (b[o0 + 4 + c] + 4 * b[o1 + 4 + c] + b[o2 + 4 + c])));
-    }
-  }
-  return [worstV / (2 * h), worstA / (2 * h)];
-}
 
 // A pointer that sweeps a wide figure several times faster than light, in jumps, as a
 // real one moves, and now and then leaps across the screen.
@@ -141,7 +125,7 @@ test('every preset: below light speed, and its stored velocity and acceleration 
 
 test('the shuttle comes back to where it started', () => {
   const hist = new History(CAPACITY, STEP);
-  const motion = makeMotion('kink'), p = defaults('kink');
+  const motion = makeMotion('kink').lead, p = defaults('kink');
   let t = 0;
   motion.start(hist, t, p);
   const x0 = hist.buf[hist.slotOf(hist.n - 1) * 6];
@@ -160,7 +144,7 @@ test('the shuttle comes back to where it started', () => {
 
 test('the speed slider slammed over mid-flight: the charge speeds up smoothly and stays below light', () => {
   const hist = new History(CAPACITY, STEP);
-  const motion = makeMotion('uniform'), p = defaults('uniform');
+  const motion = makeMotion('uniform').lead, p = defaults('uniform');
   assert.equal(motion.restartOnChange, false);
   let t = 0;
   motion.start(hist, t, p);
@@ -197,7 +181,7 @@ test('a steady oscillation told a new amplitude is rewritten whole, its phase ke
 
 test('a charge on a circle told to turn round slows, stops and goes back, on its circle all the while', () => {
   const hist = new History(CAPACITY, STEP);
-  const motion = makeMotion('circular'), p = { beta: 0.9, radius: 1.5 };
+  const motion = makeMotion('circular').lead, p = { beta: 0.9, radius: 1.5 };
   // x v_y − y v_x: the speed along the circle times its radius, anticlockwise positive.
   const spin = () => { const o = hist.slotOf(hist.n - 1) * 6, b = hist.buf; return b[o] * b[o + 3] - b[o + 1] * b[o + 2]; };
   const off = () => { const o = hist.slotOf(hist.n - 1) * 6; return Math.abs(Math.hypot(hist.buf[o], hist.buf[o + 1]) - p.radius); };
@@ -241,7 +225,7 @@ test('a charge on a circle told to turn round slows, stops and goes back, on its
 
 test('a circle begun clockwise is the mirror image of one begun anticlockwise', () => {
   const run = (dir) => {
-    const hist = new History(CAPACITY, STEP), motion = makeMotion('circular'), p = defaults('circular');
+    const hist = new History(CAPACITY, STEP), motion = makeMotion('circular').lead, p = defaults('circular');
     motion.dir = dir;
     let t = 0;
     motion.start(hist, t, p);
@@ -259,7 +243,7 @@ test('a circle begun clockwise is the mirror image of one begun anticlockwise', 
 
 test('the classical atom spirals in, losing the energy Liénard\'s formula says it radiates', () => {
   const hist = new History(CAPACITY, STEP);
-  const atom = makeMotion('atom'), p = defaults('atom');
+  const atom = makeMotion('atom').lead, p = defaults('atom');
   let t = 0;
   atom.start(hist, t, p);
   const K = atom.constructor.K, LOSS = atom.constructor.LOSS;
@@ -279,7 +263,7 @@ test('the classical atom spirals in, losing the energy Liénard\'s formula says 
   const lost = e0 - energy();
   assert.ok(Math.abs(lost - radiated) < 0.02 * lost, `energy lost ${lost} against energy radiated ${radiated}`);
   // and with no loss it keeps its circle
-  const still = makeMotion('atom');
+  const still = makeMotion('atom').lead;
   const hist2 = new History(CAPACITY, STEP);
   still.start(hist2, 0, { loss: 0 });
   for (let i = 0; i < 4000; i++) still.step(hist2, (i + 1) * STEP, { loss: 0 });
@@ -288,7 +272,7 @@ test('the classical atom spirals in, losing the energy Liénard\'s formula says 
 
 test('the classical atom falls in, and begins again', () => {
   const hist = new History(CAPACITY, STEP);
-  const atom = makeMotion('atom'), p = defaults('atom');
+  const atom = makeMotion('atom').lead, p = defaults('atom');
   let t = 0, falls = 0, turns = 0, lastAngle = 0, firstFall = 0;
   atom.start(hist, t, p);
   for (let i = 0; i < 40000 && falls < 2; i++) {
@@ -307,7 +291,7 @@ test('the classical atom falls in, and begins again', () => {
 test('hyperbolic motion: while the force acts, the acceleration the charge feels is the same', () => {
   for (const accel of [0.1, 0.4, 2]) {
     const hist = new History(CAPACITY, STEP);
-    const motion = makeMotion('hyperbolic'), p = { accel };
+    const motion = makeMotion('hyperbolic').lead, p = { accel };
     let t = 0, pushed = 0, coasting = 0;
     motion.start(hist, t, p);
     // to a little past the turn, with the way in still in the history
@@ -329,7 +313,7 @@ test('hyperbolic motion: while the force acts, the acceleration the charge feels
 
 test('one jolt: away and back to rest at the same place, never faster than its slider says', () => {
   const hist = new History(CAPACITY, STEP);
-  const motion = makeMotion('bump'), p = defaults('bump');
+  const motion = makeMotion('bump').lead, p = defaults('bump');
   let t = 0, top = 0, far = 0;
   motion.start(hist, t, p);
   for (let i = 0; i < 2 * Math.ceil(motion.every / STEP); i++) {
@@ -341,7 +325,7 @@ test('one jolt: away and back to rest at the same place, never faster than its s
   assert.ok(Math.abs(top - p.beta) < 1e-3, `greatest speed ${top}`);
   assert.ok(Math.abs(far - p.amp) < 1e-3, `farthest ${far}`);
   // and at the slowest and widest its slider allows, it still completes the move
-  const slow = makeMotion('bump'), q = { beta: 0.05, amp: 2 };
+  const slow = makeMotion('bump').lead, q = { beta: 0.05, amp: 2 };
   slow.start(hist, 0, q);
   let farthest = 0;
   for (let i = 0; i < Math.ceil(slow.every / STEP) + 64; i++) farthest = Math.max(farthest, hist.buf[slow.step(hist, i * STEP, q) * 6 + 1]);
@@ -351,7 +335,7 @@ test('one jolt: away and back to rest at the same place, never faster than its s
 test('the random motion is the same every time', () => {
   const run = () => {
     const hist = new History(CAPACITY, STEP);
-    const motion = makeMotion('random'), p = defaults('random');
+    const motion = makeMotion('random').lead, p = defaults('random');
     motion.start(hist, 0, p);
     for (let i = 0; i < 3000; i++) motion.step(hist, (i + 1) * STEP, p);
     const o = hist.slotOf(hist.n - 1) * 6;

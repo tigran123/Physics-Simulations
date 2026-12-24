@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { History, fillHistory } from '../js/physics/trajectory.js';
 import { retardedTime } from '../js/physics/retarded.js';
-import { fieldLW, fieldIntegral, radiatedPower, EVX, EVY, ERX, ERY, BV, BR, TRET, DIST } from '../js/physics/field.js';
+import { fieldLW, fieldIntegral, fieldSum, fieldIntegralSum, radiatedPower, EVX, EVY, ERX, ERY, BV, BR, TRET, DIST } from '../js/physics/field.js';
 import { lissajous, uniform } from './paths.js';
 
 const H = 1 / 32;
@@ -195,4 +195,48 @@ test('Liénard\'s power: Larmor\'s at low speed, γ⁶ along the motion and γ�
   // In a medium a slow charge radiates n times as much; a charge faster than its light has no such number.
   near(radiatedPower(0, 0, 0.3, 0.4, 1 / 1.5), 1.5 * (2 / 3) * 0.25, 1e-15, 'Larmor in glass');
   assert.ok(Number.isNaN(radiatedPower(0.8, 0, 0, 1, 1 / 1.5)));
+});
+
+test('several charges: the field is the sum of each one\'s, with its sign', () => {
+  const a = fillHistory(new History(2048, H), lissajous, 0, 40);
+  const b = fillHistory(new History(2048, H), uniform(0.3, -0.2), 0, 40);
+  const c = fillHistory(new History(2048, H), (t, s) => { s.fill(0); s[0] = -2; s[1] = 1; return s; }, 0, 40);
+  const charges = [{ hist: a, sign: 1 }, { hist: b, sign: -1 }, { hist: c, sign: -1 }];
+  const sum = new Float64Array(4), e = new Float64Array(3);
+  for (const [px, py] of [[3, 1], [-4, 2.5], [1.5, -5], [20, 14]]) {
+    let ex = 0, ey = 0, bz = 0, br = 0;
+    for (const { hist, sign } of charges) {
+      fieldLW(hist, 1, px, py, 40, out);
+      ex += sign * (out[EVX] + out[ERX]); ey += sign * (out[EVY] + out[ERY]); bz += sign * (out[BV] + out[BR]); br += sign * out[BR];
+    }
+    fieldSum(charges, 1, px, py, 40, sum);
+    assert.deepEqual([...sum], [ex, ey, bz, br], `at (${px}, ${py})`);
+    // and the history integral's sum likewise
+    let ix = 0, iy = 0, ib = 0;
+    for (const { hist, sign } of charges) { fieldIntegral(hist, 1 / 1.2, px, py, 40, 0.1, e); ix += sign * e[0]; iy += sign * e[1]; ib += sign * e[2]; }
+    fieldIntegralSum(charges, 1 / 1.2, px, py, 40, 0.1, e);
+    assert.deepEqual([...e], [ix, iy, ib], `the integral at (${px}, ${py})`);
+  }
+});
+
+test('a plus and a minus at rest: a dipole\'s field, and nothing at all when they are in one place', () => {
+  const rest = (x, y) => fillHistory(new History(64, H), (t, s) => { s.fill(0); s[0] = x; s[1] = y; return s; }, 0, 1);
+  const sum = new Float64Array(4);
+  // + at (−1, 0), − at (1, 0).  On the line midway between them the field is along x: 2/(1 + y²)^(3/2).
+  const pair = [{ hist: rest(-1, 0), sign: 1 }, { hist: rest(1, 0), sign: -1 }];
+  for (const y of [0, 0.5, 2, 7]) {
+    fieldSum(pair, 1, 0, y, 1, sum);
+    near(sum[0], 2 / (1 + y * y) ** 1.5, 1e-14, `Ex at (0, ${y})`);
+    near(sum[1], 0, 1e-15, `Ey at (0, ${y})`);
+    near(sum[2], 0, 1e-15, 'no B');
+  }
+  // Far off along the axis it falls as the cube of the distance: 2p/r³ with p = 2.
+  fieldSum(pair, 1, 200, 0, 1, sum);
+  near(sum[0] * 200 ** 3, -4, 1e-3, 'on the axis, far away');
+  // In one place the two cancel to the last figure: there is no field.
+  const none = [{ hist: rest(0.3, -0.7), sign: 1 }, { hist: rest(0.3, -0.7), sign: -1 }];
+  for (const [px, py] of [[0.4, -0.7], [3, 2], [-40, 9]]) {
+    fieldSum(none, 1, px, py, 1, sum);
+    assert.deepEqual([...sum], [0, 0, 0, 0]);
+  }
 });

@@ -1,9 +1,9 @@
 // What is drawn over the plane with the 2D canvas: the grid, the wavefronts, the field
-// lines with their arrowheads, the charge.
+// lines with their arrowheads, the charges.
 
 import { FieldLines } from '../physics/lines.js';
 import { VX, VY } from '../physics/trajectory.js';
-import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY } from '../physics/field.js';
+import { fieldSum, fieldIntegralSum } from '../physics/field.js';
 import { PALETTE } from './palette.js';
 
 const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
@@ -19,7 +19,7 @@ export class Painter {
     this.fan = FieldLines.fan(24);
     this.p = [0, 0]; this.q = [0, 0];
     this.s = new Float64Array(6);
-    this.f = new Float64Array(9);
+    this.f = new Float64Array(4);
   }
 
   /** The canvas covers the window, whatever panes the window is divided into. */
@@ -38,11 +38,13 @@ export class Painter {
       if (sim.show.grid) this.grid(view);
       if (sim.show.fronts) this.fronts(sim);
       if (sim.show.arrows) this.needles(sim);
-      if (sim.show.lines && sim.exact) this.lines(sim);
-      this.cone(sim);
+      // (The lines of one charge alone: those of several are not the lines of each.)
+      if (sim.show.lines && sim.exact && sim.charges.length === 1) this.lines(sim);
+      for (const c of sim.charges) this.cone(sim, c);
       if (sim.pull) this.pull(sim);
       if (sim.motion.nucleus) this.nucleus(sim);
-      this.charge(sim);
+      // The lead last, on top; among several it wears a ring: the numbers are about it.
+      for (let i = sim.charges.length - 1; i >= 0; i--) this.charge(view, sim.charges[i], i === 0 && sim.charges.length > 1);
       if (sim.full) {
         if (sim.probeOn) this.probe(sim);
         this.scaleBar(view, sim.scaleLabel);
@@ -67,8 +69,9 @@ export class Painter {
 
   /** Over the pond: the grid the field has, and the finger where the charge is. */
   water(sim) {
-    const { hist } = sim, view = sim.water.view, ctx = this.ctx;
+    const view = sim.water.view, ctx = this.ctx;
     if (sim.show.grid) this.grid(view);
+    const { hist } = sim.charges[sim.pull ? sim.pull.of : 0];
     const o = hist.slotOf(hist.n - 1) * 6;
     const x = view.sx(hist.buf[o]), y = view.sy(hist.buf[o + 1]);
     if (sim.pull) {
@@ -76,7 +79,8 @@ export class Painter {
       ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = this.c.pull; ctx.stroke();
       ctx.setLineDash([]);
     }
-    ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
+    const lead = sim.hist, ol = lead.slotOf(lead.n - 1) * 6;
+    ctx.beginPath(); ctx.arc(view.sx(lead.buf[ol]), view.sy(lead.buf[ol + 1]), 5.5, 0, 2 * Math.PI);
     ctx.fillStyle = this.c.finger; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = this.c.fingerEdge; ctx.stroke();
     this.name(view, sim.water.names.water, sim.water.caption);
@@ -165,21 +169,23 @@ export class Painter {
    * charge, spread out behind it; and overtaken by a charge faster than light in the medium.
    */
   fronts(sim) {
-    const { hist, view, cm } = sim, ctx = this.ctx, s = this.s;
-    const t = hist.tLast;
+    const { view, cm } = sim, ctx = this.ctx, s = this.s;
+    const t = sim.hist.tLast;
     const half = view.diag / 2;
     const midX = view.wx(view.w / 2), midY = view.wy(view.h / 2);
     ctx.beginPath();
     const newest = Math.floor(t / FRONT_EVERY);
-    for (let m = newest; m > newest - 96; m--) {
-      const te = m * FRONT_EVERY;
-      hist.sample(te, s);
-      const r = cm * (t - te);
-      const d = Math.hypot(s[0] - midX, s[1] - midY);
-      if (d - r > half || r - d > half) continue;       // wholly off the screen, or wholly round it
-      const sx = view.sx(s[0]), sy = view.sy(s[1]), sr = r * view.scale;
-      ctx.moveTo(sx + sr, sy);
-      ctx.arc(sx, sy, sr, 0, 2 * Math.PI);
+    for (const { hist } of sim.charges) {
+      for (let m = newest; m > newest - 96; m--) {
+        const te = m * FRONT_EVERY;
+        hist.sample(te, s);
+        const r = cm * (t - te);
+        const d = Math.hypot(s[0] - midX, s[1] - midY);
+        if (d - r > half || r - d > half) continue;       // wholly off the screen, or wholly round it
+        const sx = view.sx(s[0]), sy = view.sy(s[1]), sr = r * view.scale;
+        ctx.moveTo(sx + sr, sy);
+        ctx.arc(sx, sy, sr, 0, 2 * Math.PI);
+      }
     }
     ctx.lineWidth = 1;
     ctx.strokeStyle = this.c.front;
@@ -256,22 +262,15 @@ export class Painter {
   needles(sim) {
     const { hist, view, cm } = sim, ctx = this.ctx, f = this.f;
     const t = hist.tLast, gap = NEEDLE_GAP / view.scale, half = 0.31 * NEEDLE_GAP;
-    const o = hist.slotOf(hist.n - 1) * 6;
-    const qx = hist.buf[o], qy = hist.buf[o + 1];
+    const at = sim.charges.map((c) => { const o = c.hist.slotOf(c.hist.n - 1) * 6; return [c.hist.buf[o], c.hist.buf[o + 1]]; });
     const LEVELS = 6;
     const paths = Array.from({ length: LEVELS }, () => new Path2D());
     for (let x = Math.ceil(view.left / gap) * gap; x <= view.right; x += gap) {
       for (let y = Math.ceil(view.bottom / gap) * gap; y <= view.top; y += gap) {
-        if (Math.hypot(x - qx, y - qy) < 0.3 * gap) continue;
-        let ex, ey;
-        if (sim.exact) {
-          fieldLW(hist, cm, x, y, t, f, sim.from);
-          ex = sim.sign * (f[EVX] + f[ERX]); ey = sim.sign * (f[EVY] + f[ERY]);
-        } else {
-          fieldIntegral(hist, cm, x, y, t, sim.sigma, f, sim.taper);
-          ex = sim.sign * f[0]; ey = sim.sign * f[1];
-        }
-        const e = Math.hypot(ex, ey);
+        if (at.some(([qx, qy]) => Math.hypot(x - qx, y - qy) < 0.3 * gap)) continue;
+        if (sim.exact) fieldSum(sim.charges, cm, x, y, t, f, sim.from);
+        else fieldIntegralSum(sim.charges, cm, x, y, t, sim.sigma, f, sim.taper);
+        const ex = f[0], ey = f[1], e = Math.hypot(ex, ey);
         if (!(e > 0)) continue;
         const ux = (ex / e) * half, uy = (-ey / e) * half;         // screen y is down
         const level = Math.min(LEVELS - 1, Math.floor(LEVELS * Math.pow((6 * e) / (1 + 6 * e), 0.6)));
@@ -347,11 +346,11 @@ export class Painter {
   }
 
   /**
-   * Faster than light in the medium: the cone the charge trails, drawn where it would be
+   * Faster than light in the medium: the cone a charge trails, drawn where it would be
    * if the charge had always moved as it moves now.  sin(half-angle) = cm/v.
    */
-  cone(sim) {
-    const { hist, view, cm } = sim, ctx = this.ctx;
+  cone(sim, { hist }) {
+    const { view, cm } = sim, ctx = this.ctx;
     const o = hist.slotOf(hist.n - 1) * 6, b = hist.buf;
     const vx = b[o + VX], vy = b[o + VY], v = Math.hypot(vx, vy);
     if (!(v > cm * 1.0005)) return;
@@ -371,9 +370,9 @@ export class Painter {
     ctx.setLineDash([]);
   }
 
-  /** While the charge is being dragged: a thread to where it is being pulled. */
+  /** While a charge is being dragged: a thread to where it is being pulled. */
   pull(sim) {
-    const { view, hist } = sim, ctx = this.ctx;
+    const { view } = sim, { hist } = sim.charges[sim.pull.of], ctx = this.ctx;
     const o = hist.slotOf(hist.n - 1) * 6;
     const x0 = view.sx(hist.buf[o]), y0 = view.sy(hist.buf[o + 1]);
     const x1 = view.sx(sim.pull.x), y1 = view.sy(sim.pull.y);
@@ -397,12 +396,13 @@ export class Painter {
     ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.stroke();
   }
 
-  charge(sim) {
-    const { view, hist } = sim, ctx = this.ctx;
+  /** A charge: a glowing dot with its sign on it.  `ringed`: the one among several the numbers are about. */
+  charge(view, { hist, sign }, ringed = false) {
+    const ctx = this.ctx;
     if (hist.n === 0) return;
     const o = hist.slotOf(hist.n - 1) * 6;
     const x = view.sx(hist.buf[o]), y = view.sy(hist.buf[o + 1]);
-    const color = sim.sign > 0 ? this.c.plus : this.c.minus;
+    const color = sign > 0 ? this.c.plus : this.c.minus;
     const glow = ctx.createRadialGradient(x, y, 0, x, y, 34);
     glow.addColorStop(0, color);
     glow.addColorStop(0.3, color + '99');
@@ -411,12 +411,17 @@ export class Painter {
     ctx.beginPath(); ctx.arc(x, y, 34, 0, 2 * Math.PI); ctx.fill();
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.arc(x, y, 10, 0, 2 * Math.PI); ctx.fill();
+    if (ringed) {
+      ctx.strokeStyle = this.c.ink;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(x, y, 14.5, 0, 2 * Math.PI); ctx.stroke();
+    }
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y);
-    if (sim.sign > 0) { ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); }
+    if (sign > 0) { ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); }
     ctx.stroke();
     ctx.lineCap = 'butt';
   }
