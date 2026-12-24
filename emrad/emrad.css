@@ -185,13 +185,14 @@ select {
 
 /* ------------------------------------------------- the Full view's panel */
 
-.panel.physics { right: auto; left: 0.75rem; width: 18.5rem; }
+.panel.physics { right: auto; left: 0.75rem; width: 20rem; }
 body:not(.full) .panel.physics { display: none; }
 
 .readouts { margin: 0 0 0.6rem; font-size: 0.84rem; }
 .readouts > div { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.16rem 0; }
 .readouts > div[hidden] { display: none; }
-.readouts dt { color: var(--muted); }
+/* One line to a row, whatever its number: the name gives way, the number never. */
+.readouts dt { color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .readouts dd { margin: 0; flex: none; white-space: nowrap; font-family: var(--mono); font-size: 0.8rem; text-align: right; -webkit-user-select: text; user-select: text; }
 
 canvas.plot { position: static; display: block; margin: 0.2rem auto 0.3rem; inset: auto; }

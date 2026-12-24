@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
 // Photons of visible light (400 to 700 nm) a particle of charge e sends out per
 // centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
+const NONE = '—';             // where a number would be, when there is none to give
 const PHOTONS_PER_CM = (2 * Math.PI / 137.035999) * (1 / 400e-7 - 1 / 700e-7);
 
 export class PhysicsPanel {
@@ -27,7 +28,9 @@ export class PhysicsPanel {
     for (const key of ROWS) {
       const row = document.createElement('div');
       const dt = document.createElement('dt'), dd = document.createElement('dd');
-      dt.dataset.i18n = `readout.${key}`;
+      // A row is one line, always.  A name too long for what its number leaves it is cut
+      // short there, and is whole in its tooltip.
+      dt.dataset.i18n = dt.dataset.i18nTitle = `readout.${key}`;
       row.append(dt, dd);
       $('readouts').append(row);
       this.value[key] = dd;
@@ -35,7 +38,7 @@ export class PhysicsPanel {
     for (const key of ['e', 'b']) {
       const row = document.createElement('div');
       const dt = document.createElement('dt'), dd = document.createElement('dd');
-      dt.dataset.i18n = `probe.${key}`;
+      dt.dataset.i18n = dt.dataset.i18nTitle = `probe.${key}`;
       row.append(dt, dd);
       $('probe-readouts').append(row);
       this.value[`probe.${key}`] = dd;
@@ -101,22 +104,23 @@ export class PhysicsPanel {
     value.momentum.textContent = quantity(momentumEV(sim.particle, v), this.unit('eV/c'), lang);
     value.accel.textContent = quantity(a * s.accel, this.unit(u.accel), lang, { prefix: false });
     value.force.textContent = this.q(PARTICLES[sim.particle].mass * s.mass * forcePerMass(vx, vy, ax, ay) * s.accel, u.force);
+    // Which rows there are depends on what has been chosen, never on what the charge is
+    // doing: a row that came and went as it crossed the speed of light in the medium
+    // would push everything under it down and up again.  A number that has no meaning
+    // at the moment is a dash.
+    //
     // In a medium, above its light speed, Liénard's formula has nothing to say.
     const power = radiatedPower(vx, vy, ax, ay, sim.cm);
-    value.power.parentElement.hidden = Number.isNaN(power);
-    if (!Number.isNaN(power)) value.power.textContent = this.q(power * s.power, u.power);
+    value.power.textContent = Number.isNaN(power) ? NONE : this.q(power * s.power, u.power);
     const medium = sim.n > 1, nb = v * sim.n;
-    value.cm.parentElement.hidden = value.nbeta.parentElement.hidden = value.threshold.parentElement.hidden = !medium;
-    value.angle.parentElement.hidden = value.photons.parentElement.hidden = !(medium && nb > 1);
+    for (const key of ['cm', 'nbeta', 'threshold', 'angle', 'photons']) value[key].parentElement.hidden = !medium;
     if (medium) {
       value.cm.textContent = `c/n = ${sig(sim.cm, lang)} c`;
       value.nbeta.textContent = sig(nb, lang);
       value.threshold.textContent = quantity(kineticEV(sim.particle, sim.cm), this.unit('eV'), lang);
-      if (nb > 1) {
-        const cos = 1 / nb;
-        value.angle.textContent = `${sig((Math.acos(cos) * 180) / Math.PI, lang)}°`;
-        value.photons.textContent = sig(PHOTONS_PER_CM * (1 - cos * cos), lang);
-      }
+      const cos = 1 / nb;
+      value.angle.textContent = nb > 1 ? `${sig((Math.acos(cos) * 180) / Math.PI, lang)}°` : NONE;
+      value.photons.textContent = nb > 1 ? sig(PHOTONS_PER_CM * (1 - cos * cos), lang) : NONE;
     }
     // What repeats has a frequency, and its waves a length.
     const om = sim.motion.om;

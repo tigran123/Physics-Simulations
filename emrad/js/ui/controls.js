@@ -122,8 +122,10 @@ export class Controls {
     $('medium').value = sim.n;
     $('medium-out').textContent = this.num(sim.n);
     for (const b of $('media').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === sim.n));
-    // No lines, and a smoothed map, while the charge is or lately was faster than light there.
-    $('medium-note').hidden = sim.exact;
+    // No lines, and a smoothed map, while the charge is or lately was faster than light
+    // there.  The note that says so is shown with the medium, not with the moment: a
+    // note that came and went with the charge's speed would make the panel jump.
+    $('medium-note').hidden = sim.n === 1;
     $('show-lines').parentElement.classList.toggle('off', !sim.exact);
     $('water-on').checked = sim.water.on;
     $('water-box').hidden = !sim.water.on;
@@ -144,7 +146,11 @@ export class Controls {
     // whole of it), and "radiation field" is then the whole magnetic field.
     $('fronts-about').hidden = !sim.show.fronts;         // what the circles are, while they are shown
     $('map-about').hidden = sim.show.map === 'off' || !sim.mapWorks;
-    if (sim.show.map !== 'off') $('map-about').textContent = t(sim.show.map === 'rad' && !sim.exact ? 'about.rad.whole' : `about.${sim.show.map}`);
+    if (sim.show.map !== 'off') {
+      // (In a medium the radiation's map has a rider, for when the charge outruns light there.)
+      const more = sim.show.map === 'rad' && sim.n > 1 ? ` ${t('about.rad.whole')}` : '';
+      $('map-about').textContent = t(`about.${sim.show.map}`) + more;
+    }
     $('show-gain').value = sim.show.gain;
     $('show-gain-out').textContent = '×' + this.num(Math.pow(10, sim.show.gain), sim.show.gain < 0 ? 2 : 1);
     $('gain-row').classList.toggle('off', sim.show.map === 'off' || !sim.mapWorks);

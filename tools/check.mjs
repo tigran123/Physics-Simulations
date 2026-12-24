@@ -188,6 +188,54 @@ for (const [query, waves] of [
   }
 }
 
+// Nothing in a panel may change its height because of what the charge is doing.  A charge
+// faster than light in water is slowed to a fifth of c: on the way its numbers change
+// their kind (a power where there was none, no cone where there was one), and some
+// while later the field is exact again and has its lines.  The panels must sit still
+// through both, in both languages.
+for (const lang of ['en', 'ru']) {
+  const page = await open(`/emrad/?preset=uniform&beta=0.95&n=1.33&rate=8&view=full&water=1&lang=${lang}`, { width: 1440, height: 900 });
+  try {
+    await page.wait(600);
+    const r = await page.eval(`(async () => {
+      const { sim, act } = window.emrad;
+      const seen = { exact: new Set(), fast: new Set(), numbers: new Set(), controls: new Set(), rows: new Set(), tall: new Set() };
+      const t0 = performance.now();
+      let slowed = false;
+      await new Promise((done) => {
+        const look = () => {
+          const now = performance.now() - t0;
+          if (!slowed && now > 1000) { slowed = true; act.param('beta', 0.2); }
+          const o = sim.hist.slotOf(sim.hist.n - 1) * 6;
+          seen.exact.add(sim.exact);
+          seen.fast.add(Math.hypot(sim.hist.buf[o + 2], sim.hist.buf[o + 3]) * sim.n > 1);
+          seen.numbers.add(document.getElementById('physics').scrollHeight);
+          seen.controls.add(document.getElementById('panel').scrollHeight);
+          const rows = [...document.querySelectorAll('#readouts > div')].filter((d) => !d.hidden);
+          seen.rows.add(rows.length);
+          for (const d of rows) seen.tall.add(Math.round(d.getBoundingClientRect().height));
+          // Until both have been seen both ways and a second more; a slow renderer is given half a minute.
+          if ((seen.exact.size < 2 || now < 3000) && now < 30000) requestAnimationFrame(look); else setTimeout(done, 1000);
+        };
+        look();
+      });
+      seen.numbers.add(document.getElementById('physics').scrollHeight);
+      seen.controls.add(document.getElementById('panel').scrollHeight);
+      return Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, [...v]]));
+    })()`);
+    if (r.fast.length !== 2) fail(`panels, ${lang}: the charge was not seen both faster and slower than light in the medium`);
+    if (r.exact.length !== 2) fail(`panels, ${lang}: the field was not seen both exact and not`);
+    if (r.rows.length !== 1) fail(`panels, ${lang}: the numbers have ${r.rows.join(' or ')} rows, as the charge goes`);
+    if (r.tall.length !== 1) fail(`panels, ${lang}: the rows of numbers are ${r.tall.join(' or ')} px tall: some wrap`);
+    if (r.numbers.length !== 1) fail(`panels, ${lang}: the panel of numbers is ${r.numbers.join(' or ')} px tall, as the charge goes`);
+    if (r.controls.length !== 1) fail(`panels, ${lang}: the panel of controls is ${r.controls.join(' or ')} px tall, as the charge goes`);
+    for (const e of page.errors) fail(`panels, ${lang}: ${e}`);
+    console.log(`${('the panels, in ' + lang).padEnd(64)} ${r.rows[0]} rows of ${r.tall[0]} px, still while the charge falls below c/n`);
+  } finally {
+    await page.close();
+  }
+}
+
 // The particle and the sign of the charge are one choice, said in two places: they must
 // agree whichever is used, and the particle must show in the numbers its mass is in.
 {
