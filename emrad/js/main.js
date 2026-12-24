@@ -43,6 +43,16 @@ const sim = {
   lines: pool[0].lines,
   charges: [pool[0]],        // those in the motion in force, the lead first: { hist, lines, sign }
   hists: [hist],             // and their histories, as the motion wants them
+  // How the field lines are drawn.  'own': one charge, its own exact lines (lines.js).
+  // 'flux': several charges on one axis, the curves of constant flux, drawn by the map's
+  // shader (flux.js).  'none': several charges otherwise, which have no lines yet.
+  lineMode: 'own',
+  // Lines to a charge.  The slider's number is for one charge or two; three get two
+  // thirds of it each and four a half, so that the picture is no more crowded.
+  get linesEach() {
+    const n = this.charges.length, share = n <= 2 ? 1 : n === 3 ? 2 / 3 : 1 / 2;
+    return Math.max(4, 2 * Math.round((this.show.count * share) / 2));
+  },
   view: new View(),
   theme: pickTheme(),        // 'light' or 'dark': the palette everything is drawn in
   n: 1,                      // the medium's refractive index; 1 is vacuum
@@ -286,6 +296,7 @@ function start() {
   sim.motion = makeMotion(sim.preset, sim.params[sim.preset]);
   sim.charges = pool.slice(0, sim.motion.parts.length);
   sim.hists = sim.charges.map((c) => c.hist);
+  sim.lineMode = sim.charges.length === 1 ? 'own' : sim.motion.axis && map.ok ? 'flux' : 'none';
   signs();
   if (sim.motion.turn) sim.motion.dir = sim.dir;
   sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);

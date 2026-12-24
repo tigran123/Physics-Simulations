@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STRINGS as SIM } from '../js/strings.js';
 import { STRINGS as HOME } from '../../strings.js';
-import { PRESETS, PRESET_IDS } from '../js/physics/presets.js';
+import { PRESETS, PRESET_IDS, ALL_IDS } from '../js/physics/presets.js';
 import { ROWS, PROBE_ROWS } from '../js/ui/readouts.js';
 import { roundUp125 } from '../js/ui/probe.js';
 
@@ -44,10 +44,12 @@ test('the home page\'s markup asks only for texts that exist', () => {
 });
 
 test('every motion has a name and a hint, and every slider a label', () => {
-  for (const id of PRESET_IDS) {
+  for (const id of ALL_IDS) {
     assert.ok(`preset.${id}` in SIM.en, `preset.${id}`);
     assert.ok(`hint.${id}` in SIM.en, `hint.${id}`);
-    for (const name of Object.keys(PRESETS[id].params)) assert.ok(`param.${name}` in SIM.en, `param.${name}`);
+    for (const name of Object.keys(PRESETS[id].params)) {
+      assert.ok(`param.${name}` in SIM.en || `param.${name}.${id}` in SIM.en, `param.${name} for ${id}`);
+    }
   }
 });
 

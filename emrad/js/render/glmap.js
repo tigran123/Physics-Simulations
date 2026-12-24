@@ -3,15 +3,19 @@
 // everything else.
 //
 // There are two programs.  The exact one is cheap and is drawn at the screen's own
-// resolution.  The history integral, used while the charge is or lately was faster than
+// resolution; it also draws the field lines of charges on one axis (physics/flux.js),
+// and then at the resolution of the screen's own pixels, for a line shows a coarser one.
+// Cheap for one charge on any machine; for several, on a machine with no graphics card,
+// it is not, and then it too is drawn coarser, by the same rule as the integral.  The history integral, used while the charge is or lately was faster than
 // light in the medium, costs many times more for each pixel and gives a field that is
 // smooth over a few pixels anyway, so it is drawn on a coarser grid and stretched; how
 // coarse is settled by how long the frames take.
 
 import { VERTEX, EXACT, INTEGRAL } from './shaders.js';
 import { fieldSum, fieldIntegralSum } from '../physics/field.js';
+import { flux, fluxStep } from '../physics/flux.js';
 import { MAX_CHARGES } from '../physics/presets.js';
-import { PALETTE } from './palette.js';
+import { PALETTE, rgba } from './palette.js';
 
 export const MAP_MODES = ['off', 'rad', 'e', 'b', 's'];
 const ROW = 1024, BLOCK = 8;          // texels across, and rows to a charge: four of places and speeds, four of accelerations
@@ -23,8 +27,9 @@ export class FieldMap {
     this.data = null;
     this.ok = false;
     this.coarse = 2;             // screen pixels to one of the integral's, each way
+    this.rough = 0;              // how many steps coarser than it might be the exact map of several charges is
     this.slow = 0; this.calm = 0; this.gross = 0; this.patience = 600;
-    this.usedIntegral = false;
+    this.usedIntegral = false; this.usedMany = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; });
     canvas.addEventListener('webglcontextrestored', () => this.init());
     this.init();
@@ -53,7 +58,7 @@ export class FieldMap {
       return { prog, u };
     };
     try {
-      this.exact = build(EXACT, ['uFirst']);
+      this.exact = build(EXACT, ['uFirst', 'uAxis', 'uStep', 'uLine', 'uWidth']);
       this.integral = build(INTEGRAL, ['uSigma', 'uTaper']);
     } catch (err) {
       console.warn('The field map is off: its shader did not compile.', err);
@@ -93,8 +98,27 @@ export class FieldMap {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, BLOCK * charges.length, gl.RGBA, gl.FLOAT, d, 0);
   }
 
-  /** Readies the program that fits the state of things; returns where the buffer's pixels are. */
-  uniforms(sim, width, height, raw) {
+  /**
+   * Screen pixels to one of the buffer's, each way, for the exact map: one, or less
+   * where this map draws lines and the screen has finer pixels than CSS counts; and for
+   * several charges, as many steps up from there as slow frames have asked for.
+   */
+  grain(sim) {
+    const fine = this.lines(sim) ? 1 / Math.min(sim.view.dpr, 2) : 1;
+    if (sim.charges.length === 1) return fine;
+    const ladder = [fine, 1, 1.5, 2, 3, 4].filter((g, i) => i === 0 || g > fine);
+    this.rough = Math.min(this.rough, ladder.length - 1);
+    return ladder[this.rough];
+  }
+
+  /** Whether the lines are this map's to draw: charges on one axis, lines wanted, the exact field in use. */
+  lines(sim) { return this.ok && sim.lineMode === 'flux' && sim.show.lines && sim.exact; }
+
+  /**
+   * Readies the program that fits the state of things; returns where the buffer's pixels
+   * are.  `raw`: 0 for the picture, 1 or 2 for the numbers themselves (see the shader).
+   */
+  uniforms(sim, width, height, raw = 0) {
     const { hist, view } = sim, gl = this.gl;
     const { prog, u } = sim.exact ? this.exact : this.integral;
     const s = width / view.w;                         // buffer pixels per CSS pixel
@@ -113,55 +137,68 @@ export class FieldMap {
     const unit = 1 / (view.scale * s);
     gl.uniform2f(u.uCentre, centre[0], centre[1]);
     gl.uniform1f(u.uUnit, unit);
-    gl.uniform1i(u.uMode, Math.max(1, MAP_MODES.indexOf(sim.show.map)));
+    const mode = MAP_MODES.indexOf(sim.show.map);          // 0, "off": the bare page, under lines
+    gl.uniform1i(u.uMode, mode);
     gl.uniform1f(u.uGain, Math.pow(10, sim.show.gain));
-    gl.uniform1i(u.uRaw, raw ? 1 : 0);
+    gl.uniform1i(u.uRaw, raw);
     const colours = PALETTE[sim.theme];
     gl.uniform3f(u.uBack, colours.back[0], colours.back[1], colours.back[2]);
     gl.uniform1f(u.uLight, colours.light);
-    if (sim.exact) gl.uniform1i(u.uFirst, sim.from);
-    else { gl.uniform1f(u.uSigma, sim.sigma); gl.uniform1i(u.uTaper, sim.taper); }
+    if (sim.exact) {
+      gl.uniform1i(u.uFirst, sim.from);
+      const axis = sim.motion.axis || [0, 0, 1, 0];
+      gl.uniform4f(u.uAxis, axis[0] - view.cx, axis[1] - view.cy, axis[2], axis[3]);
+      gl.uniform1f(u.uStep, !raw && this.lines(sim) ? fluxStep(sim.linesEach) : 0);
+      const line = rgba(mode ? colours.lineOnMap : colours.line);
+      gl.uniform4f(u.uLine, line[0], line[1], line[2], line[3]);
+      // Lines 1.3 CSS pixels wide, as the canvas draws them; on a coarsened map no thinner than its own pixels show.
+      gl.uniform1f(u.uWidth, Math.max(0.65 * s, 0.55));
+    } else { gl.uniform1f(u.uSigma, sim.sigma); gl.uniform1i(u.uTaper, sim.taper); }
     return { centre, unit };
   }
 
   draw(sim) {
-    const on = this.ok && sim.show.map !== 'off' && sim.hist.n >= 2;
+    const lines = this.lines(sim);
+    const on = this.ok && (sim.show.map !== 'off' || lines) && sim.hist.n >= 2;
     this.canvas.style.visibility = on ? 'visible' : 'hidden';
     this.usedIntegral = on && !sim.exact;
+    this.usedMany = on && sim.exact && sim.charges.length > 1;
     if (!on) return;
     const gl = this.gl;
-    this.fit(sim.view, sim.exact ? 1 : this.coarse);
+    this.fit(sim.view, sim.exact ? this.grain(sim) : this.coarse);
     this.upload(sim);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    this.uniforms(sim, this.canvas.width, this.canvas.height, false);
+    this.uniforms(sim, this.canvas.width, this.canvas.height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   /**
-   * Told how long the last frame took, in milliseconds: makes the integral's grid coarser
-   * when frames are slow.  A screen that shows sixty frames a second cannot tell whether
-   * there is time to spare, only whether there is too little; so after a long calm the
-   * finer grid is simply tried again, and each time it proves too much, the calm asked
-   * for before the next try is doubled.
+   * Told how long the last frame took, in milliseconds: makes the grid coarser when
+   * frames are slow, the integral's or, for several charges, the exact map's.  A screen
+   * that shows sixty frames a second cannot tell whether there is time to spare, only
+   * whether there is too little; so after a long calm the finer grid is simply tried
+   * again, and each time it proves too much, the calm asked for before the next try is
+   * doubled.
    *
-   * A quarter of a second is no frame at all (several charges faster than light, on a
-   * machine with no graphics card, take that and more): two such running and the grid is
-   * made coarser at once, without waiting to be sure.  Two, because one long frame is
-   * what a tab that slept wakes up with.
+   * A quarter of a second is no frame at all (several charges on a machine with no
+   * graphics card take that and more): two such running and the grid is made coarser at
+   * once, without waiting to be sure.  Two, because one long frame is what a tab that
+   * slept wakes up with.
    */
   tune(ms) {
-    if (!this.usedIntegral) { this.slow = this.calm = this.gross = 0; return; }
+    if (!this.usedIntegral && !this.usedMany) { this.slow = this.calm = this.gross = 0; return; }
     this.gross = ms > 250 ? this.gross + 1 : 0;
     // A frame three times too long counts for more than one a little too long.
     if (ms > 26) { this.slow += ms > 80 ? 5 : ms > 45 ? 2 : 1; this.calm = 0; } else { this.calm++; if (ms < 20) this.slow = 0; }
     if (this.gross >= 2) { this.slow = 21; this.gross = 0; }
-    if (this.slow > 20 && this.coarse < 8) {
-      this.coarse++;
+    const coarsest = this.usedIntegral ? this.coarse >= 8 : this.rough >= 5, finest = this.usedIntegral ? this.coarse <= 2 : this.rough <= 0;
+    if (this.slow > 20 && !coarsest) {
+      if (this.usedIntegral) this.coarse++; else this.rough++;
       this.slow = 0;
       this.patience = Math.min(this.patience * 2, 100000);
-    } else if (this.calm > this.patience && this.coarse > 2) {
-      this.coarse--;
+    } else if (this.calm > this.patience && !finest) {
+      if (this.usedIntegral) this.coarse--; else this.rough--;
       this.calm = 0;
     }
   }
@@ -185,17 +222,24 @@ export class FieldMap {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
     gl.viewport(0, 0, width, height);
-    const { centre, unit } = this.uniforms(sim, width, height, true);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const px = new Float32Array(width * height * 4);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, px);
+    const render = (raw) => {
+      const where = this.uniforms(sim, width, height, raw);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const px = new Float32Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, px);
+      return { px, ...where };
+    };
+    const { px, centre, unit } = render(1);
+    // The flux function, where the charges are on one axis and have one.
+    const axis = sim.exact && sim.motion.axis;
+    const psi = axis ? render(2).px : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(fbo);
     gl.deleteTexture(target);
 
     const e = new Float64Array(4), t = hist.tLast;
     const at = sim.charges.map((c) => { const o = c.hist.slotOf(c.hist.n - 1) * 6; return [c.hist.buf[o], c.hist.buf[o + 1]]; });
-    let worst = 0, worstAt = null, points = 0, largest = 0;
+    let worst = 0, worstAt = null, points = 0, largest = 0, worstFlux = 0;
     const ref = [];
     for (let iy = 0; iy < height; iy++) {
       for (let ix = 0; ix < width; ix++) {
@@ -207,6 +251,8 @@ export class FieldMap {
         else { fieldIntegralSum(sim.charges, sim.cm, x, y, t, sim.sigma, e, sim.taper); e[3] = e[2]; }
         ref.push([(iy * width + ix) * 4, x, y, e[0], e[1], e[2], e[3]]);
         largest = Math.max(largest, Math.hypot(e[0], e[1]));
+        // ψ runs from nothing to a few units, whatever the field's size: the misfit is told as it stands.
+        if (psi) worstFlux = Math.max(worstFlux, Math.abs(psi[(iy * width + ix) * 4] - flux(sim.charges, axis, sim.cm, x, y, t, sim.from)));
       }
     }
     // The misfit is reckoned against the field at the point, or, where the field all but
@@ -218,6 +264,6 @@ export class FieldMap {
       points++;
       if (!(err <= worst)) { worst = err; worstAt = [x, y]; }
     }
-    return { worst, worstAt, points, exact: sim.exact };
+    return { worst, worstAt, points, exact: sim.exact, ...(psi ? { flux: worstFlux } : {}) };
   }
 }

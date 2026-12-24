@@ -59,11 +59,15 @@ export const PRESETS = {
                         gap:  { min: 0, max: 3, step: 0.05, def: 0 } } },
   pair:     { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.6 },
                         tau:  { min: 0.2, max: 3, step: 0.05, def: 0.4 } } },
+  // The sources' wavelength is 2π·amp/β: 2.1 as they come, and their spacing is one
+  // wavelength.  Four of them are then a row three wavelengths long, which sends a beam
+  // as wide as itself straight out to each side for farther than the screen reaches.
   sources:  { params: { count: { min: 2, max: 4, step: 1, def: 2, remake: true, digits: 0 },
-                        beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.45 },
-                        amp:  { min: 0.05, max: 1, step: 0.01, def: 0.15 },
-                        sep:  { min: 0.5, max: 6, step: 0.05, def: 3 },
-                        phase: { min: -180, max: 180, step: 5, def: 0, digits: 0 } } },
+                        beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.3 },
+                        amp:  { min: 0.05, max: 1, step: 0.01, def: 0.1 },
+                        sep:  { min: 0.5, max: 6, step: 0.05, def: 2.1 },
+                        phase: { min: -180, max: 180, step: 5, def: 0, digits: 0 } },
+              show: { map: 's' } },
   ring:     { params: { count: { min: 1, max: 4, step: 1, def: 2, remake: true, digits: 0 },
                         beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.5 },
                         radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },

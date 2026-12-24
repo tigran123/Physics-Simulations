@@ -61,3 +61,9 @@ export const PALETTE = {
     finger: '#e7eaf0', fingerEdge: '#05070c', divider: 'rgba(231, 234, 240, 0.4)',
   },
 };
+
+/** A colour of the palette written as 'rgb(r, g, b)' or 'rgba(r, g, b, a)', as four numbers from 0 to 1: for a shader. */
+export function rgba(css) {
+  const n = css.match(/[\d.]+/g).map(Number);
+  return [n[0] / 255, n[1] / 255, n[2] / 255, n.length > 3 ? n[3] : 1];
+}

@@ -4,6 +4,7 @@
 import { FieldLines } from '../physics/lines.js';
 import { VX, VY } from '../physics/trajectory.js';
 import { fieldSum, fieldIntegralSum } from '../physics/field.js';
+import { flux, fluxStep } from '../physics/flux.js';
 import { PALETTE } from './palette.js';
 
 const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
@@ -38,8 +39,12 @@ export class Painter {
       if (sim.show.grid) this.grid(view);
       if (sim.show.fronts) this.fronts(sim);
       if (sim.show.arrows) this.needles(sim);
-      // (The lines of one charge alone: those of several are not the lines of each.)
-      if (sim.show.lines && sim.exact && sim.charges.length === 1) this.lines(sim);
+      // The lines of one charge are drawn here.  Those of several on one axis are drawn
+      // by the map's shader (glmap.js), and here they get their arrowheads.
+      if (sim.show.lines && sim.exact) {
+        if (sim.lineMode === 'own') this.lines(sim);
+        else if (sim.lineMode === 'flux') this.fluxArrows(sim);
+      }
       for (const c of sim.charges) this.cone(sim, c);
       if (sim.pull) this.pull(sim);
       if (sim.motion.nucleus) this.nucleus(sim);
@@ -342,6 +347,68 @@ export class Painter {
       }
     }
     ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  /**
+   * Arrowheads for the lines of charges on one axis, which are the curves of constant ψ
+   * (physics/flux.js).  They sit where those curves cross circles round the middle of
+   * the group, the first ARROW_FIRST out and one every ARROW_EVERY beyond, as far from
+   * the charges as a single charge's arrowheads are from it; found by going round each
+   * circle and watching ψ pass a line's value.  Only one side of the axis is gone round:
+   * the picture is the same on the other, mirrored.
+   */
+  fluxArrows(sim) {
+    const { view, cm, charges } = sim, ctx = this.ctx, f = this.f;
+    const t = sim.hist.tLast, axis = sim.motion.axis, step = fluxStep(sim.linesEach);
+    const ux = axis[2], uy = axis[3], wx = -uy, wy = ux;
+    const at = charges.map((c) => { const o = c.hist.slotOf(c.hist.n - 1) * 6; return [c.hist.buf[o], c.hist.buf[o + 1]]; });
+    const mx = at.reduce((a, q) => a + q[0], 0) / at.length, my = at.reduce((a, q) => a + q[1], 0) / at.length;
+    const W = view.w, H = view.h;
+    // as far as the farthest corner of the screen
+    const far = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(view.wx(x) - mx, view.wy(y) - my)));
+    const onMap = sim.mapWorks && sim.show.map !== 'off';
+    const size = 6.5;
+    ctx.beginPath();
+    for (let r = ARROW_FIRST; r < far; r += ARROW_EVERY) {
+      const n = Math.max(16, Math.ceil((Math.PI * r * view.scale) / 7));      // a look every 7 pixels or so
+      let before = NaN, sideBefore = 0, aBefore = 0;
+      const last = [[-1e9, -1e9], [-1e9, -1e9]];                              // the last arrowhead put, on each side
+      for (let i = 0; i <= n; i++) {
+        const a = (Math.PI * i) / n, c = Math.cos(a), sn = Math.sin(a);
+        const x = mx + r * (c * ux + sn * wx), y = my + r * (c * uy + sn * wy);
+        // Off the screen on both sides of the axis: nothing to look for.
+        const x2 = mx + r * (c * ux - sn * wx), y2 = my + r * (c * uy - sn * wy);
+        const seen = (px, py) => { const sx = view.sx(px), sy = view.sy(py); return sx > -10 && sx < W + 10 && sy > -10 && sy < H + 10; };
+        if (!seen(x, y) && !seen(x2, y2)) { before = NaN; continue; }
+        const psi = flux(charges, axis, cm, x, y, t, sim.from), side = Math.floor(psi / step - 0.5);
+        // One line passed since the last look.  (More than one: lines too crowded for arrowheads.)
+        if (!Number.isNaN(before) && Math.abs(side - sideBefore) === 1) {
+          const level = (Math.max(side, sideBefore) + 0.5) * step;
+          const ac = aBefore + ((a - aBefore) * (level - before)) / (psi - before);
+          const cc = Math.cos(ac), sc = Math.sin(ac);
+          for (let m = 0; m < 2; m++) {
+            const flip = m ? -1 : 1;
+            const px = mx + r * (cc * ux + flip * sc * wx), py = my + r * (cc * uy + flip * sc * wy);
+            const sx = view.sx(px), sy = view.sy(py);
+            if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue;
+            if (Math.hypot(sx - last[m][0], sy - last[m][1]) < 16) continue;
+            if (at.some(([qx, qy]) => Math.hypot(px - qx, py - qy) < 0.45)) continue;     // under a charge's glow
+            fieldSum(charges, cm, px, py, t, f, sim.from);
+            const e = Math.hypot(f[0], f[1]);
+            if (!(e > 0)) continue;
+            last[m][0] = sx; last[m][1] = sy;
+            const vx = (f[0] / e) * size, vy = (-f[1] / e) * size;            // screen y is down
+            ctx.moveTo(sx + vx, sy + vy);
+            ctx.lineTo(sx - 0.6 * vx - 0.55 * vy, sy - 0.6 * vy + 0.55 * vx);
+            ctx.lineTo(sx - 0.6 * vx + 0.55 * vy, sy - 0.6 * vy - 0.55 * vx);
+            ctx.closePath();
+          }
+        }
+        before = psi; sideBefore = side; aBefore = a;
+      }
+    }
+    ctx.fillStyle = onMap ? this.c.arrowOnMap : this.c.arrow;
     ctx.fill();
   }
 

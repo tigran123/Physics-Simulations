@@ -36,9 +36,9 @@ uniform int uCount;      // how many charges
 uniform float uSigns[4]; // and the sign of each
 uniform vec2 uCentre;    // the camera's point, in this buffer's pixels
 uniform float uUnit;     // units of length per pixel
-uniform int uMode;       // 1 radiation, 2 |E|, 3 B, 4 energy flow
+uniform int uMode;       // 0 the bare page, 1 radiation, 2 |E|, 3 B, 4 energy flow
 uniform float uGain;
-uniform bool uRaw;       // write the numbers themselves, for the self-test
+uniform int uRaw;        // for the self-test, write the numbers themselves: 1 the field, 2 the flux function
 uniform vec3 uBack;      // the page's background: the colour of no field
 uniform float uLight;    // 1 on a light page, 0 on a dark one
 out vec4 color;
@@ -80,6 +80,7 @@ float tone(float x) { return x / (1.0 + x); }
 // "radiation".
 vec4 paint(vec2 E, float B, float Brad) {
   vec3 c;
+  if (uMode == 0) return vec4(uBack, 1.0);
   if (uMode == 1) c = twoWay(sign(Brad) * tone(abs(Brad) * 5.0 * uGain));
   else if (uMode == 2) c = heat(tone(length(E) * 2.0 * uGain));
   else if (uMode == 3) c = twoWay(sign(B) * tone(abs(B) * 5.0 * uGain));
@@ -92,6 +93,15 @@ vec4 paint(vec2 E, float B, float Brad) {
 
 export const EXACT = COMMON + `
 uniform int uFirst;      // use the history from this sample on (see retarded.js)
+
+// The field lines of charges that all stay on one axis, drawn here because here they
+// cost nothing: they are the curves on which the flux function ψ of physics/flux.js is
+// half a step off a whole number of steps, and ψ needs only what the field needs, each
+// charge's place and speed when it sent what arrives.
+uniform vec4 uAxis;      // a point of the axis, and its direction
+uniform float uStep;     // ψ from one line to the next; 0: no lines
+uniform vec4 uLine;      // their colour, and how solid
+uniform float uWidth;    // half their width, in this buffer's pixels
 
 float reachLeft(int c, int i, vec2 p) {                     // > 0: light from sample i of charge c has passed p
   return uCm * age(i) - distance(p, texelFetch(uHist, cell(c, i), 0).xy);
@@ -164,6 +174,7 @@ void main() {
   vec2 p = (gl_FragCoord.xy - uCentre) * uUnit;
   vec2 E = vec2(0.0);
   float B = 0.0, Brad = 0.0;                                // cm·B: of the whole field, of the radiation
+  float psi = 0.0;
   for (int c = 0; c < 4; c++) {
     if (c >= uCount) break;
     vec2 r, v, a;
@@ -183,9 +194,26 @@ void main() {
 
     float q = uSigns[c];
     E += q * (Ev + Er); B += q * (Bv + Br); Brad += q * Br;
+    // The cosine of the angle to the axis at which that light left, in the charge's own frame.
+    float cosT = dot(n, uAxis.zw), bu = dot(b, uAxis.zw);
+    psi += q * (1.0 - (cosT - bu) / (1.0 - bu * cosT));
   }
-  if (uRaw) color = vec4(E, B, Brad);
-  else color = paint(E, B, Brad);
+  if (uRaw == 1) { color = vec4(E, B, Brad); return; }
+  if (uRaw == 2) { color = vec4(psi, 0.0, 0.0, 0.0); return; }
+  color = paint(E, B, Brad);
+  if (uStep > 0.0) {
+    // How far ψ is from the nearest line's, and how many pixels that is: ψ changes at
+    // the rate ρ n²|E| across the lines, ρ being the distance from the axis.  So the
+    // line has one width everywhere, without asking the card for a slope: where lines
+    // crowd, or end, the card's own would be the difference of two unrelated pixels.
+    float g = psi / uStep - 0.5;
+    float off = abs(g - floor(g + 0.5)) * uStep;
+    float rho = abs(dot(p - uAxis.xy, vec2(-uAxis.w, uAxis.z)));
+    float slope = rho * length(E) / (uCm * uCm);
+    float away = off / max(slope * uUnit, 1e-20);
+    float a = uLine.a * (1.0 - smoothstep(uWidth - 0.5, uWidth + 0.5, away));
+    color.rgb = mix(color.rgb, uLine.rgb, a);
+  }
 }`;
 
 export const INTEGRAL = COMMON + `
@@ -247,7 +275,7 @@ void main() {
   }
   float norm = uCm * uCm * uH * 315.0 / (256.0 * w);
   E *= norm; B *= norm;
-  if (uRaw) color = vec4(E, B, B);
+  if (uRaw == 1) color = vec4(E, B, B);
   // There is no telling velocity field from radiation in this sum; "radiation" shows B.
   else color = paint(E, B, B);
 }`;

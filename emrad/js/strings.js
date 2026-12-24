@@ -11,6 +11,7 @@ export const STRINGS = {
     'canvas.aria': 'The charge and its electric field. In the first motion, drag to pull the charge.',
 
     'section.motion': 'Motion',
+    'section.several': 'Several charges',
     'section.show': 'Show',
     'section.medium': 'Medium',
     'section.water': 'A pond',
@@ -69,6 +70,7 @@ export const STRINGS = {
 
     'show.lines': 'Field lines',
     'show.count': 'Number of lines',
+    'about.lines.flux': 'The lines of charges on one straight line are drawn so that the same flux of the field passes between any two neighbours, in space and not only in this plane: where they crowd, the field is strong. That is why fewer of them leave a charge along the line than across it. A closed loop ends on no charge: it has left them.',
     'show.fronts': 'Light-speed circles',
     'about.fronts': 'Not waves: marks of time. At regular moments a circle leaves the place where the charge is, whether it is moving or not, and spreads at the speed of light (in a medium, at c/n). It shows how far the news of that moment has got: the field on a circle is that of the charge as it was at the circle\'s centre. A charge at rest sends them out all the same, and nothing changes as they pass. A moving one crowds them ahead of itself, and one that outruns them piles them up on a cone.',
     'show.map': 'Field in colour',
@@ -245,6 +247,7 @@ export const STRINGS = {
     'canvas.aria': 'Заряд и его электрическое поле. В первом режиме заряд можно тянуть указателем.',
 
     'section.motion': 'Движение',
+    'section.several': 'Несколько зарядов',
     'section.show': 'Показывать',
     'section.medium': 'Среда',
     'section.water': 'Пруд',
@@ -303,6 +306,7 @@ export const STRINGS = {
 
     'show.lines': 'Силовые линии',
     'show.count': 'Число линий',
+    'about.lines.flux': 'Линии зарядов, лежащих на одной прямой, проведены так, что между любыми двумя соседними проходит один и тот же поток поля — в пространстве, а не только в этой плоскости: где они гуще, там поле сильнее. Поэтому вдоль этой прямой из заряда их выходит меньше, чем поперёк. Замкнутая петля не кончается ни на каком заряде: она от них ушла.',
     'show.fronts': 'Круги со скоростью света',
     'about.fronts': 'Это не волны, а отметки времени. Через равные промежутки из того места, где находится заряд — движется он или нет, — выходит круг и расширяется со скоростью света (в среде — c/n). Он показывает, как далеко дошла весть об этом моменте: поле на круге — это поле заряда, каким он был в центре круга. Покоящийся заряд посылает их точно так же, и при их прохождении ничего не меняется. Движущийся заряд сгущает их перед собой, а тот, что их обгоняет, собирает их на конусе.',
     'show.map': 'Поле в цвете',

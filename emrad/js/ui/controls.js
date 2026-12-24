@@ -1,10 +1,13 @@
 // The controls: the panel at the side, the clock at the bottom.  They hold no state of
 // their own: they show what is in `sim` and tell `act` what was asked for.
 
-import { PRESETS, PRESET_IDS } from '../physics/presets.js';
+import { PRESETS, PRESET_IDS, SCENE_IDS } from '../physics/presets.js';
 import { SQUARES, regime } from '../physics/water.js';
 
 const $ = (id) => document.getElementById(id);
+
+// The scenes of several charges that have their field lines, and so their buttons.
+const READY = ['hertz', 'pair', 'sources'];
 
 // The way round the circle, drawn anticlockwise; clockwise is its mirror image (emrad.css).
 const TURN = '<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.3 6.7A7.5 7.5 0 1 0 17.3 17.3M13.1 17.3h4.2v4.2"/></svg>';
@@ -25,7 +28,8 @@ export class Controls {
     this.t = (key) => key;
     this.lang = 'en';
 
-    this.presetButtons = PRESET_IDS.map((id) => {
+    const scenes = SCENE_IDS.filter((id) => READY.includes(id));
+    this.presetButtons = [...PRESET_IDS, ...scenes].map((id) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.preset = id;
@@ -37,7 +41,7 @@ export class Controls {
         b.insertAdjacentHTML('beforeend', TURN);
       } else b.dataset.i18n = `preset.${id}`;
       b.addEventListener('click', () => act.preset(id));
-      $('presets').append(b);
+      $(scenes.includes(id) ? 'scenes' : 'presets').append(b);
       return b;
     });
 
@@ -149,7 +153,8 @@ export class Controls {
     $('water-square-out').textContent = this.length(sim.water.square);
     for (const b of $('sizes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.square) === sim.water.square));
     // What to look for on the water in this motion, and what kind of water this is.
-    $('water-hint').textContent = t(`whint.${sim.preset}`);
+    const water = t(`whint.${sim.preset}`);
+    $('water-hint').textContent = water === `whint.${sim.preset}` ? '' : water;
     $('water-note').textContent = `${t(`note.water.${regime(sim.water.square, sim.water.depth)}`, { c: this.pace(sim.water.slowest) })} ${t('note.water.small')}`;
     $('show-map').value = sim.show.map;
     $('show-map').disabled = !sim.mapWorks;
@@ -170,6 +175,10 @@ export class Controls {
     $('show-count').value = sim.show.count;
     $('show-count-out').textContent = String(sim.show.count);
     $('count-row').classList.toggle('off', !sim.show.lines || !sim.exact);
+    // How the lines of several charges are drawn, while they are: said with the scene, not with the moment.
+    const how = sim.show.lines && sim.lineMode === 'flux' ? 'about.lines.flux' : '';
+    $('lines-about').hidden = !how;
+    if (how) $('lines-about').textContent = t(how);
     $('rate').value = sim.rate;
     $('rate-out').textContent = '×' + this.num(sim.rate / 3, 2);
     document.body.classList.toggle('paused', sim.paused);

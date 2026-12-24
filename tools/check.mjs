@@ -49,6 +49,11 @@ const TOLERANCE = 5e-3;      // of the field's size; a float's rounding stays we
 
 let failed = 0;
 const fail = (what) => { failed++; console.log('  FAIL  ' + what); };
+/** Waits until an expression is true in the page, looking five times a second; false if it never was. */
+const until = async (page, expr, ms = 20000) => {
+  for (const t0 = Date.now(); Date.now() - t0 < ms;) { if (await page.eval(expr)) return true; await page.wait(200); }
+  return false;
+};
 
 for (const [query, exact, wait = 1500] of CASES) {
   const page = await open(`/emrad/?${query}&panel=0`);
@@ -67,6 +72,11 @@ for (const [query, exact, wait = 1500] of CASES) {
     const notes = [];
     if (r.test.skipped) notes.push(`field map not compared: ${r.test.skipped}`);
     else if (!(r.test.worst < TOLERANCE)) fail(`${query}: the shader's field differs from the reference by ${r.test.worst} at ${r.test.worstAt}`);
+    // Charges on one axis: the flux function their lines are drawn from, too.  (It runs from 0 to a few units.)
+    if (r.test.flux !== undefined) {
+      if (!(r.test.flux < 1e-4)) fail(`${query}: the shader's flux function differs from the reference by ${r.test.flux}`);
+      notes.push(`flux function ${r.test.flux.toExponential(1)}`);
+    }
     if (!(r.fastest < 1)) fail(`${query}: the charge reached light speed (${r.fastest})`);
     if (exact !== null && r.exact !== exact) fail(`${query}: the exact field ${r.exact ? 'is' : 'is not'} in use`);
     if (r.inked < 20) fail(`${query}: almost nothing drawn (${r.inked} sampled pixels)`);
@@ -130,6 +140,91 @@ for (const [query, exact, wait = 1500] of CASES) {
     if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`dipole: shader differs from the reference by ${r.test.worst}`);
     for (const e of page.errors) fail(`dipole: ${e}`);
     console.log(`${'one of two charges pulled about'.padEnd(64)} fastest ${r.fastest.toFixed(3)} c, shader vs reference ${r.test.skipped ? 'n/a' : r.test.worst.toExponential(1)}`);
+  } finally {
+    await page.close();
+  }
+}
+
+// Charges on one axis have their lines from a formula, and the map's shader draws them:
+// with no map under them, at the screen's own resolution, with arrowheads; switched off
+// they are gone.  The scenes' buttons choose such charges, a slider says how many, and
+// "start again" puts that back.
+for (const [lang, dpr] of [['en', 1], ['ru', 2]]) {
+  const page = await open(`/emrad/?preset=harmonic&map=off&grid=0&view=basic&lang=${lang}`, { dpr });
+  const state = `(() => {
+    const { sim, map } = window.emrad;
+    const shown = map.canvas.style.visibility !== 'hidden';
+    // What the card has drawn: how much of it is not the page's colour.  (Read at once: the card does not keep its picture.)
+    let lined = 0;
+    if (shown) {
+      map.draw(sim);
+      const gl = map.gl, w = map.canvas.width, h = map.canvas.height, px = new Uint8Array(4 * w * h);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const tally = new Map();
+      for (let i = 0; i < px.length; i += 4 * 53) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; tally.set(k, (tally.get(k) || 0) + 1); }
+      const page = [...tally].sort((a, b) => b[1] - a[1])[0][0], back = [page >> 16, (page >> 8) & 255, page & 255];
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - back[0]) + Math.abs(px[i + 1] - back[1]) + Math.abs(px[i + 2] - back[2]) > 90) n++;
+      lined = n / (w * h);
+    }
+    // Arrowheads: solid ink on the 2D canvas away from every charge (a charge's glow is not solid).
+    const c = document.getElementById('draw'), s = c.width / window.innerWidth, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const at = sim.charges.map((q) => { const o = q.hist.slotOf(q.hist.n - 1) * 6; return [(sim.view.x0 + sim.view.sx(q.hist.buf[o])) * s, (sim.view.y0 + sim.view.sy(q.hist.buf[o + 1])) * s]; });
+    let heads = 0;
+    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
+      if (d[(y * c.width + x) * 4 + 3] > 250 && at.every(([qx, qy]) => Math.hypot(x - qx, y - qy) > 45 * s)) heads++;
+    }
+    const button = (id) => { const b = document.querySelector('[data-preset="' + id + '"]'), r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const about = document.getElementById('lines-about');
+    return { preset: sim.preset, charges: sim.charges.length, mode: sim.lineMode, each: sim.linesEach, map: sim.show.map, shown, lined, heads,
+      buffer: map.canvas.width, wide: Math.round(sim.view.w * window.devicePixelRatio), rough: map.rough, about: about.hidden ? '' : about.textContent,
+      pressed: [...document.querySelectorAll('.presets button[aria-pressed="true"][data-preset]')].map((b) => b.dataset.preset).join(),
+      group: document.querySelector('#scenes').previousElementSibling.textContent,
+      hertz: button('hertz'), pair: button('pair'), sources: button('sources'), address: location.search };
+  })()`;
+  const what = `lines from the flux function, ${lang}`;
+  try {
+    await page.wait(500);
+    const one = await page.eval(state);
+    if (one.mode !== 'own' || one.shown || one.about) fail(`${what}: one charge, yet mode ${one.mode}, map shown ${one.shown}, note "${one.about}"`);
+    if (one.group !== (lang === 'ru' ? 'Несколько зарядов' : 'Several charges')) fail(`${what}: the scenes are headed "${one.group}"`);
+    // (On the software renderer a screen of twice the pixels is slow until the map has
+    // made itself coarser: what is waited for here is the thing itself, not a time.)
+    await page.click(one.hertz);
+    await until(page, `location.search.includes('preset=hertz')`);
+    await page.wait(600);
+    const h = await page.eval(state);
+    if (h.preset !== 'hertz' || h.charges !== 2 || h.mode !== 'flux' || h.pressed !== 'hertz' || !h.address.includes('preset=hertz')) fail(`${what}: the button gave ${JSON.stringify({ ...h, about: undefined })}`);
+    // as fine as the screen, unless slow frames have made it coarser
+    if (!h.shown || (h.buffer !== h.wide && !(h.rough > 0))) fail(`${what}: the lines' canvas is ${h.shown ? 'shown' : 'hidden'}, ${h.buffer} pixels wide on a screen of ${h.wide}`);
+    if (!(h.lined > 0.004 && h.lined < 0.2)) fail(`${what}: lines cover ${(100 * h.lined).toFixed(2)}% of the picture`);
+    if (!(h.heads > 60 * dpr * dpr)) fail(`${what}: arrowheads make ${h.heads} sampled pixels`);
+    if (!(h.about.length > 100)) fail(`${what}: nothing says how the lines are drawn`);
+    // switched off, and on again
+    await page.eval(`document.getElementById('show-lines').click()`);
+    await page.wait(300);
+    const off = await page.eval(state);
+    if (off.shown || off.heads !== 0 || off.about) fail(`${what}: with the lines off, the canvas is ${off.shown ? 'shown' : 'hidden'}, ${off.heads} pixels of arrowheads, note "${off.about}"`);
+    await page.eval(`document.getElementById('show-lines').click()`);
+    await page.click(h.pair);
+    await until(page, `(() => { const { sim } = window.emrad, h = sim.hist; return sim.preset === 'pair' && h.buf[h.slotOf(h.n - 1) * 6] > 1.5; })()`);      // the two have parted
+    const pr = await page.eval(state);
+    if (pr.preset !== 'pair' || pr.charges !== 2 || pr.mode !== 'flux' || !(pr.lined > 0.004)) fail(`${what}: the pair: ${JSON.stringify({ ...pr, about: undefined })}`);
+    await page.click(h.sources);
+    await until(page, `location.search.includes('preset=sources')`);
+    const two = await page.eval(state);
+    if (two.preset !== 'sources' || two.charges !== 2 || two.mode !== 'flux' || two.map !== 's' || two.each !== 24) fail(`${what}: the row of sources: ${JSON.stringify({ ...two, about: undefined })}`);
+    // four of them, by the slider: twelve lines each
+    await page.eval(`(() => { const i = document.getElementById('param-count'); i.value = 4; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await until(page, `location.search.includes('count=4')`);
+    const four = await page.eval(state);
+    if (four.charges !== 4 || four.each !== 12 || four.mode !== 'flux' || !four.address.includes('count=4') || !(four.heads > 60)) fail(`${what}: four sources: ${JSON.stringify({ ...four, about: undefined })}`);
+    await page.eval(`document.getElementById('reset').click()`);
+    await until(page, `!location.search.includes('count=4')`);
+    const again = await page.eval(state);
+    if (again.charges !== 2 || again.preset !== 'sources' || again.map !== 's') fail(`${what}: start again left ${again.charges} sources, map ${again.map}`);
+    for (const e of page.errors) fail(`${what}: ${e}`);
+    console.log(`${what.padEnd(64)} lines cover ${(100 * h.lined).toFixed(1)}% of the picture, at ${h.buffer} pixels across`);
   } finally {
     await page.close();
   }
