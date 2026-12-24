@@ -36,6 +36,12 @@ In the shader, never differentiate a position:
 `shot.mjs` exits 1 if the page logged an error. Its header lists what it can do (drag,
 click, keys, evaluate an expression). `out/` is not committed.
 
+Headless Chrome draws WebGL with a software renderer unless told otherwise, which is
+right for the check (it runs anywhere) and wrong for judging speed or taking a picture of
+the history integral, which is slow on it. On a machine with a graphics card:
+
+    CHROME_FLAGS=--use-angle=gl-egl node tools/shot.mjs "/emrad/?preset=cherenkov" --wait 2000 --shot out/x.png
+
 ## Deploying
 
 Pushed from the workstation, not pulled: `deploy/deploy.sh` (`-n` for a dry run) copies

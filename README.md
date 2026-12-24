@@ -6,7 +6,7 @@ to install, no build step, and nothing loaded from other sites. English and Russ
 
 | Simulator | What it shows |
 |---|---|
-| [`emrad/`](emrad/) | The electromagnetic field of a moving point charge, and its radiation |
+| [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units |
 
 ## Running it here
 
