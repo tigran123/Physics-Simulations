@@ -6,6 +6,7 @@ import { History, fillHistory, STEP } from '../js/physics/trajectory.js';
 import { fieldLW, EVX, EVY, ERX, ERY } from '../js/physics/field.js';
 import { FieldLines } from '../js/physics/lines.js';
 import { lissajous, uniform } from './paths.js';
+import { makeMotion, defaults } from '../js/physics/presets.js';
 
 const out = new Float64Array(9);
 
@@ -167,4 +168,27 @@ test('between samples a line\'s points are still on a line of the field', () => 
     }
   }
   assert.ok(worst < 1e-4, `greatest |sin| of the angle between line and field: ${worst}`);
+});
+
+test('a motion that begins itself again (the atom, its electron fallen in) has its lines begun again too', () => {
+  // The angle W is kept sample by sample beside the history.  A history emptied and
+  // filled anew is another path, and the angles of the old one are no lines of its field.
+  const hist = new History(4096, STEP), lines = new FieldLines(hist);
+  const atom = makeMotion('atom'), p = defaults('atom');
+  let t = 0, falls = 0, first = hist.first;
+  atom.start(hist, t, p);
+  lines.seed(1);
+  assert.ok(worstAngle(hist, lines, 1, 12, 16, 16) < 2e-3, 'before any fall');
+  for (let i = 0; i < 20000 && falls < 2; i++) {
+    t += STEP;
+    atom.step(hist, t, p);
+    lines.append(1);
+    if (hist.first < first) {
+      falls++;
+      const w = worstAngle(hist, lines, 1, 12, 16, 16);
+      assert.ok(w < 2e-3, `after fall ${falls}, at t = ${t.toFixed(1)}: |sin| of the angle between line and field ${w}`);
+    }
+    first = hist.first;
+  }
+  assert.equal(falls, 2, 'the electron fell in twice');
 });

@@ -32,11 +32,13 @@ export class History {
     this.cap = capacity;
     this.h = h;
     this.buf = new Float64Array(capacity * 6);
+    this.epoch = 0;     // how many times it has been emptied: what is kept beside it (lines.js) goes by this
     this.reset(0);
   }
 
   /** Empties it; the next push is the state at time tStart. */
   reset(tStart = 0) {
+    this.epoch++;
     this.tStart = tStart;
     this.head = 0;      // slot of the oldest sample
     this.n = 0;         // samples held

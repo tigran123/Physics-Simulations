@@ -55,6 +55,7 @@ export class FieldLines {
     this.wd = new Float64Array(hist.cap);           // with its rate of change there
     this.rate = 0;
     this.fastSerial = -1;   // serial number of the newest sample no line can pass
+    this.epoch = -1;        // the history's, when W was last carried through the whole of it
     this.sm = new Float64Array(6);
   }
 
@@ -64,6 +65,7 @@ export class FieldLines {
   /** Starts W at zero at the oldest sample and carries it through the whole history. */
   seed(cm) {
     const hist = this.hist;
+    this.epoch = hist.epoch;
     this.fastSerial = -1;
     this.W = 0;
     if (hist.n === 0) return;
@@ -76,9 +78,13 @@ export class FieldLines {
     for (let j = 1; j < hist.n; j++) this.advance(j, cm);
   }
 
-  /** Call after every hist.push: carries W on to the new sample. */
+  /**
+   * Call after every hist.push: carries W on to the new sample.  A history emptied and
+   * filled again since (a motion that begins itself again does that: the atom, when its
+   * electron has fallen in) is another path, and W is carried through the whole of it.
+   */
   append(cm) {
-    if (this.hist.n === 1) this.seed(cm);
+    if (this.hist.n === 1 || this.hist.epoch !== this.epoch) this.seed(cm);
     else this.advance(this.hist.n - 1, cm);
   }
 
