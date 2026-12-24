@@ -22,6 +22,7 @@
   --negative: #2b84f0;
   --f-vel: #0b62ad;          /* the two parts of the field, in the formulae */
   --f-rad: #b34700;
+  --shadow: rgb(0 0 0 / 0.14);   /* under what stands out from the page: a card, an explanation */
   --radius: 10px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
@@ -42,6 +43,7 @@
   --negative: #4da3ff;
   --f-vel: #8fd0ff;
   --f-rad: #ffb38a;
+  --shadow: rgb(0 0 0 / 0.55);
 }
 
 * { box-sizing: border-box; }
@@ -132,7 +134,7 @@ button, input, select { font: inherit; color: inherit; }
 /* The card under the pointer is marked, not moved: a card that lifts takes its picture
    with it, up as the pointer comes and down as it goes, and one that moves out from
    under a pointer resting on its edge loses the pointer, drops back, and finds it again. */
-.card a:hover, .card a:focus-visible { border-color: var(--accent); box-shadow: 0 6px 18px rgb(0 0 0 / 0.13); }
+.card a:hover, .card a:focus-visible { border-color: var(--accent); box-shadow: 0 6px 18px var(--shadow); }
 .card img {
   display: block;
   width: 100%;

@@ -195,6 +195,29 @@ body:not(.full) .panel.physics { display: none; }
 .readouts dt { color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .readouts dd { margin: 0; flex: none; white-space: nowrap; font-family: var(--mono); font-size: 0.8rem; text-align: right; -webkit-user-select: text; user-select: text; }
 
+/* ------------------------------------------------------------ explanations */
+
+/* The card js/ui/tips.js puts under a text that has more to say; it is placed there. */
+.tip {
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 5;
+  max-width: min(19rem, calc(100vw - 16px));
+  padding: 0.5rem 0.7rem 0.6rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px var(--shadow);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted);
+  pointer-events: none;
+}
+.tip[hidden] { display: none; }
+.tip strong { display: block; margin-bottom: 0.15rem; font-size: 0.84rem; color: var(--text); }
+/* A text that has one says so by the pointer's shape, while they are switched on. */
+body.tips [data-tip] { cursor: help; }
+
 canvas.plot { position: static; display: block; margin: 0.2rem auto 0.3rem; inset: auto; }
 #polar { width: 190px; height: 190px; }
 #trace { width: 250px; height: 120px; }

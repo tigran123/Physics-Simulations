@@ -13,6 +13,7 @@ import { SQUARES, slowestWave, waterSeconds } from './physics/water.js';
 import { Controls } from './ui/controls.js';
 import { PhysicsPanel } from './ui/readouts.js';
 import { Probe } from './ui/probe.js';
+import { Tips } from './ui/tips.js';
 import { pickLang, translator, applyStrings, langSwitch } from '../../shared/i18n.js';
 import { pickTheme, themeSwitch } from '../../shared/theme.js';
 import { STRINGS } from './strings.js';
@@ -59,6 +60,7 @@ const sim = {
   // The Full view: formulae, numbers in real units, the probe.
   full: window.matchMedia('(min-width: 46rem)').matches,
   units: 'si',
+  tips: true,                // whether a name explains itself under the pointer
   scale: 0,                  // one unit of length is 10^scale metres
   scaleLabel: '',
   probeOn: false,
@@ -87,18 +89,20 @@ sim.probe = probe;
 
 // --------------------------------------------- what is kept, and the address
 
-// The view and the units are the reader's own taste, and are kept between visits.
+// The view, the units and whether names explain themselves are the reader's own taste,
+// and are kept between visits.
 function readKept() {
   try {
     const kept = JSON.parse(localStorage.getItem(KEPT) || '{}');
     if (typeof kept.full === 'boolean') sim.full = kept.full;
     if (SYSTEMS.includes(kept.units)) sim.units = kept.units;
+    if (typeof kept.tips === 'boolean') sim.tips = kept.tips;
     if (Number.isInteger(kept.scale) && kept.scale >= SCALE_MIN && kept.scale <= SCALE_MAX) sim.scale = kept.scale;
   } catch { /* nothing kept, or nothing can be */ }
 }
 function keep() {
   try {
-    localStorage.setItem(KEPT, JSON.stringify({ full: sim.full, units: sim.units, scale: sim.scale }));
+    localStorage.setItem(KEPT, JSON.stringify({ full: sim.full, units: sim.units, scale: sim.scale, tips: sim.tips }));
   } catch { /* as above */ }
 }
 
@@ -506,12 +510,14 @@ const act = {
   units(system) { sim.units = system; keep(); sim.scaleLabel = physicsPanel.scaleLabel(); physicsPanel.refresh(); writeAddress(); },
   scale(exponent) { sim.scale = exponent; keep(); sim.scaleLabel = physicsPanel.scaleLabel(); physicsPanel.refresh(); writeAddress(); },
   probe(on) { sim.probeOn = on; probe.clear(); physicsPanel.refresh(); writeAddress(); },
+  tips(on) { sim.tips = on; tips.set(on); keep(); physicsPanel.refresh(); },
 };
 
 readKept();
 readAddress();
 const controls = new Controls(sim, act);
 const physicsPanel = new PhysicsPanel(sim, probe, act);
+const tips = new Tips(document.getElementById('tip'), sim.tips);
 
 function speak(lang) {
   const t = translator(STRINGS, lang);
@@ -519,6 +525,7 @@ function speak(lang) {
   document.title = t('title');
   controls.setLanguage(t, lang);
   physicsPanel.setLanguage(t, lang);
+  tips.setLanguage(t);
   sim.scaleLabel = physicsPanel.scaleLabel();
   say = t;
   waterWords();
@@ -543,4 +550,4 @@ layout();                    // again: the panels have their text now, and their
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, map, pond, probe, STEP, selftest: () => map.selftest(sim) };
+window.emrad = { sim, act, painter, map, pond, probe, tips, STEP, selftest: () => map.selftest(sim) };

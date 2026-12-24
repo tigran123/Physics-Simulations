@@ -236,6 +236,75 @@ for (const lang of ['en', 'ru']) {
   }
 }
 
+// A number's name explains itself under the pointer, in a card under the name; the
+// switch beneath the numbers turns that off, and the choice is kept.  And the probe's
+// plot has a grid, whose step is told beside it.
+for (const lang of ['en', 'ru']) {
+  const page = await open(`/emrad/?preset=uniform&beta=0.9&n=1.33&view=full&probe=3,2&lang=${lang}`, { width: 1440, height: 900 });
+  try {
+    await page.wait(700);
+    const where = (q) => page.eval(`(() => { const r = document.querySelector('${q}').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()`);
+    const card = () => page.eval(`(() => { const c = document.getElementById('tip'), r = c.getBoundingClientRect(); return { up: !c.hidden, head: c.querySelector('strong').textContent, text: c.querySelector('span').textContent, box: [r.left, r.top, r.right, r.bottom], described: document.querySelectorAll('[aria-describedby="tip"]').length }; })()`);
+    const name = await where('[data-tip="tip.threshold"]');
+    const onName = [name[0] + 20, (name[1] + name[3]) / 2];
+    const told = await page.eval(`(() => { const dt = document.querySelector('[data-tip="tip.threshold"]'); return { name: dt.textContent, native: dt.title, help: getComputedStyle(dt).cursor }; })()`);
+
+    await page.move(onName, 0, 0);
+    await page.wait(150);
+    if ((await card()).up) fail(`explanations, ${lang}: the card comes before the pointer has rested`);
+    await page.wait(700);
+    let c = await card();
+    if (!c.up) fail(`explanations, ${lang}: no card under a name the pointer rests on`);
+    if (c.head !== told.name) fail(`explanations, ${lang}: the card is headed "${c.head}", not "${told.name}"`);
+    if (!/485/.test(c.text) || c.text.length < 100) fail(`explanations, ${lang}: the card does not explain: "${c.text}"`);
+    if (lang === 'ru' && !/[а-яё]/i.test(c.text)) fail('explanations, ru: the card is not in Russian');
+    if (!(c.box[1] >= name[3] && c.box[0] >= 0 && c.box[2] <= 1440 && c.box[3] <= 900)) fail(`explanations, ${lang}: the card is at ${c.box}, not under the name at ${name}`);
+    if (c.described !== 1) fail(`explanations, ${lang}: ${c.described} elements say the card describes them`);
+    if (told.native) fail(`explanations, ${lang}: the name has the browser's tooltip as well`);
+    if (told.help !== 'help') fail(`explanations, ${lang}: the pointer over a name is "${told.help}"`);
+
+    await page.move([720, 450], 0, 0);
+    await page.wait(100);
+    if ((await card()).up) fail(`explanations, ${lang}: the card stays when the pointer has left`);
+
+    // Switched off: nothing comes, and the choice is kept for the next visit.
+    const box = await where('#show-tips');
+    await page.click([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]);
+    await page.move(onName, 0, 0);
+    await page.wait(900);
+    const off = await page.eval(`({ up: !document.getElementById('tip').hidden, kept: JSON.parse(localStorage.getItem('emrad')).tips, native: document.querySelector('[data-tip="tip.threshold"]').title, cursor: getComputedStyle(document.querySelector('[data-tip="tip.threshold"]')).cursor })`);
+    if (off.up) fail(`explanations, ${lang}: switched off, and the card still comes`);
+    if (off.kept !== false) fail(`explanations, ${lang}: the choice is not kept (${off.kept})`);
+    if (off.native) fail(`explanations, ${lang}: switched off, a name that fits gets the browser's tooltip`);
+    if (off.cursor === 'help') fail(`explanations, ${lang}: switched off, the pointer still promises help`);
+
+    // On again; and under a finger a tap brings the card and another takes it away.
+    await page.move([720, 450], 0, 0);
+    await page.eval(`window.emrad.act.tips(true)`);
+    const tap = `(() => { const dt = document.querySelector('[data-tip="tip.gamma"]'); dt.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true })); dt.click(); return !document.getElementById('tip').hidden; })()`;
+    if (!(await page.eval(tap))) fail(`explanations, ${lang}: a tap on a name brings no card`);
+    if (await page.eval(tap)) fail(`explanations, ${lang}: a second tap does not take the card away`);
+
+    // The probe's plot: a dozen upright lines, a step that is 1, 2 or 5, and both steps said.
+    const plot = await page.eval(`(() => {
+      const { probe } = window.emrad, cv = document.getElementById('trace'), k = cv.width / 250;
+      const row = cv.getContext('2d').getImageData(0, Math.floor(117 * k), cv.width, 1).data;
+      let lines = 0;
+      for (let x = 1; x < cv.width; x++) if (row[4 * x + 3] > 0 && row[4 * x - 1] === 0) lines++;
+      const digit = probe.division / 10 ** Math.floor(Math.log10(probe.division) + 1e-9);
+      const said = (key) => document.querySelector('[data-i18n="probe.' + key + '"]').nextElementSibling.textContent;
+      return { lines, digit: Math.round(digit * 1e6) / 1e6, dt: said('dt'), df: said('df') };
+    })()`);
+    if (!(plot.lines >= 11 && plot.lines <= 14)) fail(`the probe's plot, ${lang}: ${plot.lines} upright lines where twelve or so are expected`);
+    if (![1, 2, 5].includes(plot.digit)) fail(`the probe's plot, ${lang}: a division is ${plot.digit} times a power of ten`);
+    if (!/\d/.test(plot.dt) || !/^[125]0{0,2} /.test(plot.df)) fail(`the probe's plot, ${lang}: its steps are said as "${plot.dt}" and "${plot.df}"`);
+    for (const e of page.errors) fail(`explanations, ${lang}: ${e}`);
+    console.log(`${('explanations and the probe\'s grid, in ' + lang).padEnd(64)} "${c.head}"; one division ${plot.dt} by ${plot.df}`);
+  } finally {
+    await page.close();
+  }
+}
+
 // The particle and the sign of the charge are one choice, said in two places: they must
 // agree whichever is used, and the particle must show in the numbers its mass is in.
 {

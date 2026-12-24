@@ -23,6 +23,7 @@ export const PALETTE = {
     probeEdge: 'rgba(255, 255, 255, 0.8)',
     ink: 'rgba(23, 27, 36, 0.88)',             // the scale bar, labels
     faint: 'rgba(0, 0, 0, 0.15)',              // the axes of the small plots
+    plotGrid: 'rgba(0, 0, 0, 0.085)',          // and the grid behind the probe's trace
     note: 'rgba(23, 27, 36, 0.62)',
     curve: '#a66a00',
     curveFill: 'rgba(255, 190, 50, 0.3)',
@@ -51,6 +52,7 @@ export const PALETTE = {
     probeEdge: 'rgba(0, 0, 0, 0.6)',
     ink: 'rgba(231, 234, 240, 0.9)',
     faint: 'rgba(255, 255, 255, 0.13)',
+    plotGrid: 'rgba(255, 255, 255, 0.085)',
     note: 'rgba(231, 234, 240, 0.6)',
     curve: '#ffcf5c',
     curveFill: 'rgba(255, 207, 92, 0.22)',

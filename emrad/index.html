@@ -124,6 +124,7 @@
   <section>
     <h2 data-i18n="section.numbers"></h2>
     <dl class="readouts" id="readouts"></dl>
+    <label class="check"><input type="checkbox" id="show-tips"><span id="tips-label" data-i18n="tips.hover"></span></label>
     <div class="slider">
       <label for="scale" data-i18n="scale.label"></label><output id="scale-out"></output>
       <input type="range" id="scale" step="1">
@@ -163,6 +164,8 @@
     <div class="formulae" id="formulae"></div>
   </section>
 </aside>
+
+<div class="tip" id="tip" role="tooltip" hidden><strong></strong><span></span></div>
 
 <footer class="transport">
   <button class="round" id="reset" type="button" data-i18n-title="time.reset" data-i18n-aria="time.reset">

@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { STRINGS as SIM } from '../js/strings.js';
 import { STRINGS as HOME } from '../../strings.js';
 import { PRESETS, PRESET_IDS } from '../js/physics/presets.js';
+import { ROWS, PROBE_ROWS } from '../js/ui/readouts.js';
+import { roundUp125 } from '../js/ui/probe.js';
 
 const here = (path) => new URL(path, import.meta.url);
 
@@ -71,4 +73,44 @@ test('every motion says what to look for on the water, and every kind of water s
   for (const kind of ['same', 'deep', 'ripples', 'small']) assert.ok(`note.water.${kind}` in SIM.en, kind);
   for (const who of ['needle', 'finger', 'duck']) assert.ok(`pane.water.${who}` in SIM.en && `size.${who}` in SIM.en, who);
   for (const lang of ['en', 'ru']) for (const kind of ['same', 'deep', 'ripples']) assert.ok(SIM[lang][`note.water.${kind}`].includes('{c}'), `${lang}, ${kind}: the speed is named`);
+});
+
+test('every number of the Full view has a name and an explanation, and the explanation says more', () => {
+  const rows = [...ROWS.map((key) => [`readout.${key}`, `tip.${key}`]), ...PROBE_ROWS.map((key) => [`probe.${key}`, `tip.probe.${key}`])];
+  assert.ok(rows.length >= 20);
+  for (const lang of ['en', 'ru']) {
+    for (const [name, tip] of rows) {
+      assert.ok(name in SIM[lang], `${lang}: ${name}`);
+      assert.ok(tip in SIM[lang], `${lang}: ${tip}`);
+      assert.ok(SIM[lang][tip].length > 80 && SIM[lang][tip].endsWith('.'), `${lang}: ${tip} is a sentence or two`);
+    }
+    for (const key of ['tips.hover', 'tips.tap']) assert.ok(key in SIM[lang], `${lang}: ${key}`);
+  }
+  // and no explanation is left over from a row that is gone
+  const asked = new Set(rows.map(([, tip]) => tip));
+  for (const key of Object.keys(SIM.en)) if (key.startsWith('tip.')) assert.ok(asked.has(key), `${key} explains nothing`);
+});
+
+test('the numbers in the explanations are the physics\'s own', async () => {
+  const { kineticEV } = await import('../js/physics/units.js');
+  const { slowestWave } = await import('../js/physics/water.js');
+  const mev = (particle) => kineticEV(particle, 1 / 1.33) / 1e6;
+  assert.ok(Math.abs(mev('electron') - 0.26) < 0.005, `electron in water: ${mev('electron')} MeV`);
+  assert.ok(Math.abs(mev('proton') - 485) < 0.5, `proton in water: ${mev('proton')} MeV`);
+  const slow = slowestWave(1000);
+  assert.ok(Math.abs(slow.c - 23) < 0.5 && Math.abs(slow.length - 1.7) < 0.05, `slowest wave: ${slow.c} cm/s at ${slow.length} cm`);
+  const photons = (2 * Math.PI / 137.035999) * (1 / 400e-7 - 1 / 700e-7);
+  assert.ok(Math.abs(photons - 490) < 5, `Frank and Tamm: ${photons} per cm`);
+  for (const lang of ['en', 'ru']) {
+    assert.match(SIM[lang]['tip.threshold'], /0[.,]26/); assert.match(SIM[lang]['tip.threshold'], /485/);
+    assert.match(SIM[lang]['tip.wslowest'], /23/); assert.match(SIM[lang]['tip.wslowest'], /1[.,]7/);
+    assert.match(SIM[lang]['tip.photons'], /490/);
+    assert.match(SIM[lang]['tip.energy'], /1836/);
+  }
+});
+
+test('a division of the probe\'s plot is 1, 2 or 5 times a power of ten, and the least that will do', () => {
+  for (const [x, d] of [[1, 1], [1.01, 2], [2, 2], [3.3, 5], [5, 5], [5.1, 10], [0.03, 0.05], [0.0007, 0.001], [4200, 5000], [9.99e8, 1e9]]) {
+    assert.ok(Math.abs(roundUp125(x) / d - 1) < 1e-12, `${x}: ${roundUp125(x)}, not ${d}`);
+  }
 });

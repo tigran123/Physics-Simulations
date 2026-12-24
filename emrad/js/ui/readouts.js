@@ -8,9 +8,11 @@ import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
 const $ = (id) => document.getElementById(id);
-const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
+export const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
 // Photons of visible light (400 to 700 nm) a particle of charge e sends out per
 // centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
+// The probe's rows: its two fields now, and what one division of its plot is each way.
+export const PROBE_ROWS = ['e', 'b', 'dt', 'df'];
 const NONE = '—';             // where a number would be, when there is none to give
 const PHOTONS_PER_CM = (2 * Math.PI / 137.035999) * (1 / 400e-7 - 1 / 700e-7);
 
@@ -29,16 +31,18 @@ export class PhysicsPanel {
       const row = document.createElement('div');
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       // A row is one line, always.  A name too long for what its number leaves it is cut
-      // short there, and is whole in its tooltip.
-      dt.dataset.i18n = dt.dataset.i18nTitle = `readout.${key}`;
+      // short there.  Each name has an explanation (ui/tips.js), headed by the name in full.
+      dt.dataset.i18n = `readout.${key}`;
+      dt.dataset.tip = `tip.${key}`;
       row.append(dt, dd);
       $('readouts').append(row);
       this.value[key] = dd;
     }
-    for (const key of ['e', 'b']) {
+    for (const key of PROBE_ROWS) {
       const row = document.createElement('div');
       const dt = document.createElement('dt'), dd = document.createElement('dd');
-      dt.dataset.i18n = dt.dataset.i18nTitle = `probe.${key}`;
+      dt.dataset.i18n = `probe.${key}`;
+      dt.dataset.tip = `tip.probe.${key}`;
       row.append(dt, dd);
       $('probe-readouts').append(row);
       this.value[`probe.${key}`] = dd;
@@ -49,6 +53,9 @@ export class PhysicsPanel {
     for (const b of $('units').querySelectorAll('button')) b.addEventListener('click', () => act.units(b.dataset.units));
     for (const b of $('particle').querySelectorAll('button')) b.addEventListener('click', () => act.particle(b.dataset.particle));
     $('show-probe').addEventListener('change', (e) => act.probe(e.target.checked));
+    // Under a finger there is no hovering: the explanations come at a tap, and say so.
+    if (!window.matchMedia('(hover: hover)').matches) $('tips-label').dataset.i18n = 'tips.tap';
+    $('show-tips').addEventListener('change', (e) => act.tips(e.target.checked));
   }
 
   get scales() { return scales(10 ** this.sim.scale, this.sim.units); }
@@ -76,6 +83,7 @@ export class PhysicsPanel {
     for (const b of $('units').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.units === sim.units));
     for (const b of $('particle').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.particle === sim.particle));
     $('show-probe').checked = sim.probeOn;
+    $('show-tips').checked = sim.tips;
     $('probe-box').hidden = !sim.probeOn;
     showFormulae($('formulae'), sim.preset, sim.units, this.t, sim.n > 1, sim.water.on);
     this.frame = 0;
@@ -87,7 +95,7 @@ export class PhysicsPanel {
     const { sim, value, lang } = this;
     if (!sim.full) return;
     this.polar.draw(sim, this.t('pattern.none'));
-    if (sim.probeOn) this.probe.draw(['Ex', 'Ey', sim.units === 'si' ? 'cB' : 'B'], sim.theme);
+    if (sim.probeOn) this.probe.draw(['Ex', 'Ey', sim.units === 'si' ? 'cB' : 'B'], sim.theme, this.scales.field);
     if (this.frame++ % 6) return;
 
     const { hist } = sim, s = this.scales, u = s.units;
@@ -144,6 +152,9 @@ export class PhysicsPanel {
       const now = this.probe.now;
       value['probe.e'].textContent = this.q(Math.hypot(now[0], now[1]) * s.field, u.field);
       value['probe.b'].textContent = this.q(Math.abs(now[2]) * s.magnetic, u.magnetic);
+      // The plot's grid: a unit of the simulator's time across, a round number of the field's units up.
+      value['probe.dt'].textContent = this.q(s.time, u.time);
+      value['probe.df'].textContent = quantity(this.probe.division, this.unit(u.field), lang, { prefix: sim.units === 'si', digits: 1 });
     }
   }
 }
