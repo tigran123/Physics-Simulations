@@ -39,5 +39,11 @@ A later change to `physics.ddns.net.nginx` is step 3 without the `ln`.
     curl -sI https://physics.ddns.net/ | head -1                 # 200
     curl -sI https://physics.ddns.net/emrad/js/main.js | grep -i content-type   # javascript
     curl -s  https://physics.ddns.net/version.txt
-    curl -sI https://ulib.ddns.net/ | head -1                    # the neighbours still answer
-    curl -sI https://ubsite.ddns.net/ | head -1
+    curl -s -o /dev/null -w '%{http_code}\n' https://ulib.ddns.net/      # the neighbours still answer:
+    curl -s -o /dev/null -w '%{http_code}\n' https://ubsite.ddns.net/    # 200 (ubsite refuses a HEAD with 405)
+
+And the pages themselves, in a browser, under the policy nginx really sends (it exits 1
+on any error the page logs):
+
+    CHROME_FLAGS=--use-angle=gl-egl node tools/shot.mjs "https://physics.ddns.net/emrad/?water=1" \
+        --wait 3000 --eval "window.emrad.selftest()" --shot out/live.png

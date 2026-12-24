@@ -10,6 +10,10 @@
 //   node tools/shot.mjs /emrad/?preset=circular --wait 2000 --shot out/circular.png
 //   node tools/shot.mjs /emrad/ --drag "400,300 700,350 500,500 @900" --wait 800 --shot out/drag.png
 //   node tools/shot.mjs /emrad/?selftest --eval "window.emrad.selftest()"
+//   node tools/shot.mjs https://physics.ddns.net/emrad/ --wait 2000 --shot out/live.png
+//
+// A path is a page of this checkout; a whole address is opened as it stands, for a look
+// at the site as it is served.
 //
 // Options, before the actions:  --size 1280x800   --dpr 1   --touch   --keep (leave the
 // server running and print its address, for a look by hand).
@@ -171,8 +175,10 @@ export async function open(path, { width = 1280, height = 800, dpr = 1, touch = 
   if (touch) await S('Emulation.setTouchEmulationEnabled', { enabled: true });
   await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable');
   const loaded = cdp.once('Page.loadEventFired', sessionId);
+  // A path is a page of this checkout, served here; a whole address is opened as it is,
+  // which is how the site as deployed is looked at.
   const origin = `http://127.0.0.1:${server.port}`;
-  await S('Page.navigate', { url: origin + path });
+  await S('Page.navigate', { url: /^https?:\/\//.test(path) ? path : origin + path });
   await loaded;
 
   let mouse = [0, 0];
