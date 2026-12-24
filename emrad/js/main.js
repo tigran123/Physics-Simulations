@@ -349,8 +349,8 @@ function layout() {
     const r = el.getBoundingClientRect();
     if (r.width === 0) continue;
     covers.push(r);
-    if (r.width > W * 0.6) {                            // a sheet across the screen
-      if (r.top > H / 2) bottom = Math.min(bottom, r.top); else top = Math.max(top, r.bottom);
+    if (r.width > W * 0.6) {                            // a sheet across the screen: below the middle, or above it
+      if (r.top + r.bottom > H) bottom = Math.min(bottom, r.top); else top = Math.max(top, r.bottom);
     } else if (r.left > W / 2) right = Math.min(right, r.left);
     else left = Math.max(left, r.right);
   }

@@ -6,7 +6,7 @@ to install, no build step, and nothing loaded from other sites. English and Russ
 
 | Simulator | What it shows |
 |---|---|
-| [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units |
+| [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units. And beside it, on request, a finger moving the same way on water of a chosen depth: the analogy, and where it fails |
 
 ## Running it here
 
