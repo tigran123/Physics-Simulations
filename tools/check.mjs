@@ -33,17 +33,19 @@ const CASES = [
   ['preset=kink&beta=0.9&n=1.33', null],                      // in and out of it: either
   // Several charges: the shader must add their fields up as the JavaScript does.
   ['preset=dipole', true],
+  ['preset=atom&nucleus=0', true],                            // the electron's field alone, as it used to be
+  ['preset=ring&charges=2&beta=0.7&sign=-1', true],
   ['preset=hertz', true],
   ['preset=hertz&gap=1.5&beta=0.9&amp=1&map=s', true],
   ['preset=pair&map=e&fronts=1', true],
   ['preset=sources', true],
-  ['preset=sources&count=4&phase=60&sign=-1&lang=ru', true],
-  ['preset=ring&count=4&map=b&arrows=1&fronts=1', true],
-  ['preset=sources&count=3&beta=0.5&n=1.5', true],            // in glass, below its light speed
+  ['preset=sources&charges=4&phase=60&sign=-1&lang=ru', true],
+  ['preset=ring&charges=4&map=b&arrows=1&fronts=1', true],
+  ['preset=sources&charges=3&beta=0.5&n=1.5', true],            // in glass, below its light speed
   // Three charges faster than light in glass: the history integral, summed.  On the
   // software renderer its first frames take over a second each, until the map has made
   // its grid coarser: it is given longer to get going.
-  ['preset=ring&count=3&beta=0.9&n=1.5', false, 6000],
+  ['preset=ring&charges=3&beta=0.9&n=1.5', false, 6000],
 ];
 const TOLERANCE = 5e-3;      // of the field's size; a float's rounding stays well inside it
 
@@ -61,13 +63,13 @@ for (const [query, exact, wait = 1500] of CASES) {
     await page.wait(wait);
     const r = await page.eval(`(() => {
       const { sim } = window.emrad;
-      const test = window.emrad.selftest();
+      const test = window.emrad.selftest(), followed = window.emrad.linesSelftest();
       // how much of the lines' canvas has anything on it
       const c = document.getElementById('draw');
       const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let inked = 0;
       for (let i = 3; i < px.length; i += 4 * 97) if (px[i] > 0) inked++;
-      return { test, inked, n: sim.hist.n, fastest: Math.max(...sim.charges.map((c) => c.hist.maxSpeed())), exact: sim.exact, t: sim.t };
+      return { test, followed, inked, n: sim.hist.n, fastest: Math.max(...sim.charges.map((c) => c.hist.maxSpeed())), exact: sim.exact, t: sim.t };
     })()`);
     const notes = [];
     if (r.test.skipped) notes.push(`field map not compared: ${r.test.skipped}`);
@@ -76,6 +78,13 @@ for (const [query, exact, wait = 1500] of CASES) {
     if (r.test.flux !== undefined) {
       if (!(r.test.flux < 1e-4)) fail(`${query}: the shader's flux function differs from the reference by ${r.test.flux}`);
       notes.push(`flux function ${r.test.flux.toExponential(1)}`);
+    }
+    // Several charges not on one axis: their lines, followed through the grid the card
+    // hands back, against the same lines followed through the exact field.  Nine in ten
+    // within three pixels, as the lines are drawn.
+    if (r.followed.lines) {
+      if (!(r.followed.ninth < 3) || r.followed.unpaired > 2) fail(`${query}: lines through the card's grid are ${JSON.stringify(r.followed)} pixels from the exact ones`);
+      notes.push(`${r.followed.lines} lines within ${r.followed.ninth.toFixed(2)} px`);
     }
     if (!(r.fastest < 1)) fail(`${query}: the charge reached light speed (${r.fastest})`);
     if (exact !== null && r.exact !== exact) fail(`${query}: the exact field ${r.exact ? 'is' : 'is not'} in use`);
@@ -215,18 +224,90 @@ for (const [lang, dpr] of [['en', 1], ['ru', 2]]) {
     const two = await page.eval(state);
     if (two.preset !== 'sources' || two.charges !== 2 || two.mode !== 'flux' || two.map !== 's' || two.each !== 24) fail(`${what}: the row of sources: ${JSON.stringify({ ...two, about: undefined })}`);
     // four of them, by the slider: twelve lines each
-    await page.eval(`(() => { const i = document.getElementById('param-count'); i.value = 4; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    await until(page, `location.search.includes('count=4')`);
+    await page.eval(`(() => { const i = document.getElementById('param-charges'); i.value = 4; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await until(page, `location.search.includes('charges=4')`);
     const four = await page.eval(state);
-    if (four.charges !== 4 || four.each !== 12 || four.mode !== 'flux' || !four.address.includes('count=4') || !(four.heads > 60)) fail(`${what}: four sources: ${JSON.stringify({ ...four, about: undefined })}`);
+    if (four.charges !== 4 || four.each !== 12 || four.mode !== 'flux' || !four.address.includes('charges=4') || !(four.heads > 60)) fail(`${what}: four sources: ${JSON.stringify({ ...four, about: undefined })}`);
     await page.eval(`document.getElementById('reset').click()`);
-    await until(page, `!location.search.includes('count=4')`);
+    await until(page, `!location.search.includes('charges=4')`);
     const again = await page.eval(state);
     if (again.charges !== 2 || again.preset !== 'sources' || again.map !== 's') fail(`${what}: start again left ${again.charges} sources, map ${again.map}`);
     for (const e of page.errors) fail(`${what}: ${e}`);
     console.log(`${what.padEnd(64)} lines cover ${(100 * h.lined).toFixed(1)}% of the picture, at ${h.buffer} pixels across`);
   } finally {
     await page.close();
+  }
+}
+
+// Charges that are not on one axis have their lines followed through the summed field,
+// every frame: the dipole's, the ring's, the atom's with its nucleus.  The scenes' buttons
+// choose them, the ring's turns it round as the circle's does, the atom's switch makes
+// its nucleus a charge or a dot; with the lines off there are none; and where the card
+// hands back no grid of the field (?trace=cpu stands for that) there are still lines, fewer.
+{
+  const page = await open('/emrad/?preset=harmonic&map=off&grid=0&view=basic');
+  const state = `(() => {
+    const { sim } = window.emrad;
+    const button = (id) => { const b = document.querySelector('[data-preset="' + id + '"]'), r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const about = document.getElementById('lines-about'), ring = document.querySelector('[data-preset="ring"]'), box = document.getElementById('param-nucleus');
+    const h = sim.hist, o = h.slotOf(h.n - 1) * 6;
+    return { preset: sim.preset, charges: sim.charges.length, signs: sim.charges.map((c) => c.sign).join(), mode: sim.lineMode,
+      lines: sim.traced ? sim.traced.length : 0, ended: sim.traced ? sim.traced.filter((l) => l.to >= 0).length : 0, each: sim.linesEach,
+      spin: h.buf[o] * h.buf[o + 3] - h.buf[o + 1] * h.buf[o + 2], dot: !!sim.motion.nucleus, box: box ? box.checked : null,
+      about: about.hidden ? '' : about.textContent, cw: ring.querySelector('.turn').classList.contains('cw'), name: ring.getAttribute('aria-label'),
+      dipole: button('dipole'), ring: button('ring'), atom: button('atom'), address: location.search };
+  })()`;
+  const brief = (r) => JSON.stringify({ ...r, about: r.about.length, dipole: undefined, ring: undefined, atom: undefined });
+  try {
+    await page.wait(500);
+    const one = await page.eval(state);
+    await page.click(one.dipole);
+    await until(page, `window.emrad.sim.traced && location.search.includes('preset=dipole')`);
+    const d = await page.eval(state);
+    // 24 lines leave the plus; those that stay on the screen end on the minus, and the minus draws those of its own that do not end on the plus
+    if (d.preset !== 'dipole' || d.signs !== '1,-1' || d.mode !== 'traced' || !(d.lines >= 24 && d.lines <= 48) || !(d.ended >= 12)) fail(`followed lines: the dipole: ${brief(d)}`);
+    if (!(d.about.length > 150)) fail(`followed lines: the dipole: nothing says how the lines are drawn, or that far off there are none (${d.about.length} letters)`);
+    await page.eval(`document.getElementById('show-lines').click()`);
+    await page.wait(300);
+    const off = await page.eval(state);
+    if (off.lines !== 0 || off.about) fail(`followed lines: switched off, there are ${off.lines}, and the note is "${off.about}"`);
+    await page.eval(`document.getElementById('show-lines').click()`);
+
+    await page.click(d.ring);
+    await until(page, `window.emrad.sim.traced && location.search.includes('preset=ring')`);
+    const r = await page.eval(state);
+    if (r.preset !== 'ring' || r.charges !== 2 || r.signs !== '1,1' || r.lines !== 48 || r.ended !== 0 || !(r.spin > 0) || r.cw || !/anticlockwise/.test(r.name)) fail(`followed lines: the ring: ${brief(r)}`);
+    if (r.about.length > 200) fail(`followed lines: the ring, whose charges do not add up to nothing, is told that far off there are no lines`);
+    await page.click(d.ring);                       // again: round the other way
+    await until(page, `(() => { const h = window.emrad.sim.hist, o = h.slotOf(h.n - 1) * 6; return h.buf[o] * h.buf[o + 3] - h.buf[o + 1] * h.buf[o + 2] < -0.45; })()`);
+    const t = await page.eval(state);
+    if (!t.cw || !/, clockwise/.test(t.name) || !t.address.includes('dir=cw') || t.charges !== 2) fail(`followed lines: the ring turned round: ${brief(t)}`);
+
+    await page.click(d.atom);
+    await until(page, `window.emrad.sim.traced && location.search.includes('preset=atom')`);
+    const a = await page.eval(state);
+    if (a.charges !== 2 || a.signs !== '-1,1' || a.dot || a.box !== true || !(a.lines >= 24) || !(a.ended >= 6)) fail(`followed lines: the atom with its nucleus: ${brief(a)}`);
+    await page.eval(`document.getElementById('param-nucleus').click()`);
+    await until(page, `location.search.includes('nucleus=0')`);
+    const bare = await page.eval(state);
+    if (bare.charges !== 1 || !bare.dot || bare.mode !== 'own' || bare.box !== false || bare.about) fail(`followed lines: the atom without it: ${brief(bare)}`);
+    await page.eval(`document.getElementById('reset').click()`);
+    await until(page, `!location.search.includes('nucleus=0')`);
+    const again = await page.eval(state);
+    if (again.charges !== 2 || again.box !== true) fail(`followed lines: start again leaves the atom with ${again.charges} charge(s)`);
+    for (const e of page.errors) fail(`followed lines: ${e}`);
+    console.log(`${'lines followed through the summed field'.padEnd(64)} dipole ${d.lines} (${d.ended} end on the minus), ring ${r.lines}, atom ${a.lines}`);
+  } finally {
+    await page.close();
+  }
+  const slow = await open('/emrad/?preset=dipole&trace=cpu&panel=0');
+  try {
+    await until(slow, `!!window.emrad.sim.traced`);
+    const r = await slow.eval(`(() => { const { sim } = window.emrad; return { lines: sim.traced.length, from: sim.traced.filter((l) => l.of === 0).length, each: sim.linesEach }; })()`);
+    if (r.from !== 12 || r.each !== 24) fail(`followed lines, no grid: ${JSON.stringify(r)} (half of 24 should leave the plus)`);
+    for (const e of slow.errors) fail(`followed lines, no grid: ${e}`);
+  } finally {
+    await slow.close();
   }
 }
 

@@ -19,6 +19,7 @@ import { PALETTE, rgba } from './palette.js';
 
 export const MAP_MODES = ['off', 'rad', 'e', 'b', 's'];
 const ROW = 1024, BLOCK = 8;          // texels across, and rows to a charge: four of places and speeds, four of accelerations
+const BEYOND = 0.2;                   // how much of the screen's size the grid that field lines are followed through reaches beyond each edge
 const COMMON = ['uHist', 'uN', 'uH', 'uCm', 'uCount', 'uSigns', 'uCentre', 'uUnit', 'uMode', 'uGain', 'uRaw', 'uBack', 'uLight'];
 
 export class FieldMap {
@@ -73,6 +74,10 @@ export class FieldMap {
     this.data = new Float32Array(ROW * BLOCK * MAX_CHARGES * 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ROW, BLOCK * MAX_CHARGES, 0, gl.RGBA, gl.FLOAT, null);
     this.signs = new Float32Array(MAX_CHARGES);
+    this.sent = '';                                        // what the texture holds: see upload()
+    // A picture of numbers can be drawn only where the card can draw into floating point.
+    this.floats = !!gl.getExtension('EXT_color_buffer_float');
+    this.field = null;                                     // the grid of grid(): its texture, framebuffer and numbers
     this.ok = true;
   }
 
@@ -82,10 +87,16 @@ export class FieldMap {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
   }
 
-  /** The charges' histories into the texture, positions relative to the camera's point. */
+  /**
+   * The charges' histories into the texture, positions relative to the camera's point.
+   * Asked for by everything that draws with them; done once for one state of things.
+   */
   upload(sim) {
     const { charges, view } = sim, gl = this.gl, d = this.data;
     if (Math.ceil(sim.hist.cap / ROW) * 2 !== BLOCK) throw new Error('the shader expects histories of 4096 samples');
+    const now = `${view.cx},${view.cy},${charges.map((c) => `${c.hist.epoch}:${c.hist.first}:${c.hist.n}`)}`;
+    if (now === this.sent) return;
+    this.sent = now;
     charges.forEach(({ hist }, c) => {
       const b = hist.buf, first = c * ROW * BLOCK * 4, second = first + ROW * (BLOCK / 2) * 4;
       for (let j = 0; j < hist.n; j++) {
@@ -118,7 +129,7 @@ export class FieldMap {
    * Readies the program that fits the state of things; returns where the buffer's pixels
    * are.  `raw`: 0 for the picture, 1 or 2 for the numbers themselves (see the shader).
    */
-  uniforms(sim, width, height, raw = 0) {
+  uniforms(sim, width, height, raw = 0, where = null) {
     const { hist, view } = sim, gl = this.gl;
     const { prog, u } = sim.exact ? this.exact : this.integral;
     const s = width / view.w;                         // buffer pixels per CSS pixel
@@ -133,8 +144,9 @@ export class FieldMap {
     sim.charges.forEach((c, i) => { this.signs[i] = c.sign; });
     gl.uniform1fv(u.uSigns, this.signs);
     // gl_FragCoord counts up from the bottom; the screen, down from the top.
-    const centre = [(view.w / 2 + view.offX) * s, (view.h / 2 - view.offY) * (height / view.h)];
-    const unit = 1 / (view.scale * s);
+    // `where`, if given, puts the buffer's pixels somewhere else than over the screen.
+    const centre = where ? where.centre : [(view.w / 2 + view.offX) * s, (view.h / 2 - view.offY) * (height / view.h)];
+    const unit = where ? where.unit : 1 / (view.scale * s);
     gl.uniform2f(u.uCentre, centre[0], centre[1]);
     gl.uniform1f(u.uUnit, unit);
     const mode = MAP_MODES.indexOf(sim.show.map);          // 0, "off": the bare page, under lines
@@ -155,6 +167,48 @@ export class FieldMap {
       gl.uniform1f(u.uWidth, Math.max(0.65 * s, 0.55));
     } else { gl.uniform1f(u.uSigma, sim.sigma); gl.uniform1i(u.uTaper, sim.taper); }
     return { centre, unit };
+  }
+
+  /**
+   * The summed field on a grid, read back from the card: over the screen and a little
+   * beyond each edge, a point every `cell` CSS pixels.  It is what field lines are followed
+   * through where there is no formula for them (physics/tracer.js): asking the exact field
+   * for each step of each line costs a frame's time several times over, and looking into
+   * this costs next to nothing.  Null where the card cannot draw numbers, or the exact
+   * field is not in use.
+   *
+   * { data, nx, ny, x0, y0, dx }: the field at (x0 + i·dx, y0 + j·dx) is in
+   * data[4(j·nx + i)] and the next.  The numbers are the card's own and are overwritten
+   * by the next call.
+   */
+  grid(sim, cell = 5) {
+    if (!this.ok || !this.floats || !sim.exact || sim.hist.n < 2) return null;
+    const { view } = sim, gl = this.gl;
+    const dx = cell / view.scale;
+    const x0 = view.left - BEYOND * (view.right - view.left), y0 = view.bottom - BEYOND * (view.top - view.bottom);
+    const nx = Math.ceil(((1 + 2 * BEYOND) * view.w) / cell) + 1, ny = Math.ceil(((1 + 2 * BEYOND) * view.h) / cell) + 1;
+    let f = this.field;
+    if (!f || f.nx !== nx || f.ny !== ny) {
+      if (f) { gl.deleteFramebuffer(f.fbo); gl.deleteTexture(f.texture); }
+      f = this.field = { nx, ny, texture: gl.createTexture(), fbo: gl.createFramebuffer(), data: new Float32Array(4 * nx * ny) };
+      gl.activeTexture(gl.TEXTURE1);                      // not unit 0, where the histories stay bound
+      gl.bindTexture(gl.TEXTURE_2D, f.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, nx, ny, 0, gl.RGBA, gl.FLOAT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, f.texture, 0);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    this.upload(sim);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
+    gl.viewport(0, 0, nx, ny);
+    // Pixel i, whose middle the shader takes for its place, is the point x0 + i·dx.
+    this.uniforms(sim, nx, ny, 1, { centre: [0.5 - (x0 - view.cx) / dx, 0.5 - (y0 - view.cy) / dx], unit: dx });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.FLOAT, f.data);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { data: f.data, nx, ny, x0, y0, dx };
   }
 
   draw(sim) {
@@ -212,7 +266,7 @@ export class FieldMap {
   selftest(sim, width = 64, height = 40) {
     if (!this.ok) return { skipped: 'no WebGL 2' };
     const gl = this.gl;
-    if (!gl.getExtension('EXT_color_buffer_float')) return { skipped: 'no floating-point framebuffer' };
+    if (!this.floats) return { skipped: 'no floating-point framebuffer' };
     const { hist, view } = sim;
     this.upload(sim);
     const target = gl.createTexture();

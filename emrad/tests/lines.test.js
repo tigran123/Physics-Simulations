@@ -174,7 +174,7 @@ test('a motion that begins itself again (the atom, its electron fallen in) has i
   // The angle W is kept sample by sample beside the history.  A history emptied and
   // filled anew is another path, and the angles of the old one are no lines of its field.
   const hist = new History(4096, STEP), lines = new FieldLines(hist);
-  const atom = makeMotion('atom'), p = defaults('atom');
+  const atom = makeMotion('atom').lead, p = defaults('atom');
   let t = 0, falls = 0, first = hist.first;
   atom.start(hist, t, p);
   lines.seed(1);
@@ -191,4 +191,23 @@ test('a motion that begins itself again (the atom, its electron fallen in) has i
     first = hist.first;
   }
   assert.equal(falls, 2, 'the electron fell in twice');
+});
+
+test('angleOf is pointAt the other way round: it names the line that passes through a point', () => {
+  for (const cm of [1, 1 / 1.15]) {
+    const hist = fillHistory(new History(2048, STEP), lissajous, 5, 30), lines = new FieldLines(hist);
+    lines.seed(cm);
+    const p = [0, 0], when = [0];
+    let worst = 0, late = 0;
+    for (const alpha of [0.1, 1.3, 2.9, 4.4, 6.1]) {
+      for (const tp of [29.9, 27.123, 21.5, 12.0417, 6]) {
+        lines.pointAt(Math.cos(alpha), Math.sin(alpha), tp, 30, cm, p);
+        const got = lines.angleOf(p[0], p[1], 30, cm, when);
+        worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(got - alpha), Math.cos(got - alpha))));
+        late = Math.max(late, Math.abs(when[0] - tp));
+      }
+    }
+    assert.ok(worst < 1e-9, `cm ${cm}: the angle comes back wrong by ${worst}`);
+    assert.ok(late < 1e-9, `cm ${cm}: the moment it left comes back wrong by ${late}`);
+  }
 });

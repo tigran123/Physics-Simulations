@@ -103,12 +103,13 @@ test('a dragged charge comes to rest at the pointer', () => {
 
 test('every preset: below light speed, and its stored velocity and acceleration belong to its path', () => {
   for (const id of PRESET_IDS) {
-    const hist = new History(CAPACITY, STEP);
+    // (the lead's history: the atom's nucleus, a charge too, has one of its own, and is at rest)
     const motion = makeMotion(id), p = defaults(id);
+    const hists = motion.parts.map(() => new History(CAPACITY, STEP)), hist = hists[0];
     let t = 100;
-    motion.start(hist, t, p);
+    motion.start(hists, t, p);
     assert.ok(Math.abs(hist.tLast - t) < 1e-9, `${id}: the history ends at the starting time`);
-    for (let i = 0; i < 6000; i++) { t += hist.h; motion.step(hist, t, p); }
+    for (let i = 0; i < 6000; i++) { t += hist.h; motion.step(hists, t, p); }
     assert.ok(Math.abs(hist.tLast - t) < 1e-9, `${id}: one sample per step`);
     assert.ok(hist.maxSpeed() < 1, `${id}: fastest ${hist.maxSpeed()}`);
     // The shuttle's wanted speed changes at a stroke, which Simpson's rule, the measure

@@ -46,13 +46,17 @@ export const PRESETS = {
                         amp:  { min: 0.1, max: 3, step: 0.05, def: 0.5 } } },
   circular: { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.5 },
                         radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },
-  // The charge here is an electron, whatever it was before.
-  atom:     { params: { loss: { min: 0, max: 3, step: 0.05, def: 1 } }, particle: 'electron' },
+  // The charge here is an electron, whatever it was before.  `nucleus` is a switch (a
+  // `flag`: 1 or 0): whether the nucleus is a charge too, with a field, or only a dot.
+  atom:     { params: { loss: { min: 0, max: 3, step: 0.05, def: 1 },
+                        nucleus: { min: 0, max: 1, step: 1, def: 1, flag: true, remake: true, digits: 0 } },
+              particle: 'electron' },
   hyperbolic: { params: { accel: { min: 0.1, max: 2, step: 0.05, def: 0.4 } } },
   random:   { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.7 } } },
 
   // Several charges.  A slider marked `remake` changes how many there are, and the scene
-  // is made anew when it moves; `digits` is how its number is written.
+  // is made anew when it moves; `digits` is how its number is written.  (A slider's name
+  // is its name in the address too, where `count` is taken: it is the number of lines.)
   dipole:   { params: {} },
   hertz:    { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.4 },
                         amp:  { min: 0.1, max: 3, step: 0.05, def: 0.5 },
@@ -62,14 +66,16 @@ export const PRESETS = {
   // The sources' wavelength is 2π·amp/β: 2.1 as they come, and their spacing is one
   // wavelength.  Four of them are then a row three wavelengths long, which sends a beam
   // as wide as itself straight out to each side for farther than the screen reaches.
-  sources:  { params: { count: { min: 2, max: 4, step: 1, def: 2, remake: true, digits: 0 },
+  sources:  { params: { charges: { min: 2, max: 4, step: 1, def: 2, remake: true, digits: 0 },
                         beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.3 },
                         amp:  { min: 0.05, max: 1, step: 0.01, def: 0.1 },
                         sep:  { min: 0.5, max: 6, step: 0.05, def: 2.1 },
                         phase: { min: -180, max: 180, step: 5, def: 0, digits: 0 } },
               show: { map: 's' } },
-  ring:     { params: { count: { min: 1, max: 4, step: 1, def: 2, remake: true, digits: 0 },
-                        beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.5 },
+  // (No faster than 0.8 c: beyond that the charges' fronts are thinner than the grid the
+  // lines of several are followed through can show, and the lines go wrong.)
+  ring:     { params: { charges: { min: 1, max: 4, step: 1, def: 2, remake: true, digits: 0 },
+                        beta: { min: 0.02, max: 0.8, step: 0.01, def: 0.5 },
                         radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },
 };
 
@@ -129,7 +135,7 @@ export function makeMotion(id, p = defaults(id)) {
     // such a charge does not radiate: what the row sends goes out to the sides, where
     // there is something to see.
     case 'sources':
-      return new Scene(Array.from({ length: p.count }, () => ({ motion: new Harmonic() })), {
+      return new Scene(Array.from({ length: p.charges }, () => ({ motion: new Harmonic() })), {
         axis: [0, 0, 0, 1],
         layout(parts, q) {
           const n = parts.length, lead = parts[0].motion;
@@ -141,12 +147,16 @@ export function makeMotion(id, p = defaults(id)) {
       });
     // Like charges evenly round one circle.
     case 'ring':
-      return new Scene(Array.from({ length: p.count }, () => ({ motion: new Circular() })), {
+      return new Scene(Array.from({ length: p.charges }, () => ({ motion: new Circular() })), {
         layout(parts) {
           const n = parts.length, lead = parts[0].motion;
           parts.forEach(({ motion }, i) => { if (i) motion.theta = lead.theta + (TWO_PI * i) / n; });
         },
       });
+    // The classical atom, with its nucleus a charge of the other sign at rest in the
+    // middle, or (the switch off) with the electron's field alone and the nucleus a dot.
+    case 'atom':
+      return new Scene(p.nucleus ? [{ motion: new Atom() }, { motion: new Rest(0, 0), sign: -1 }] : [{ motion: new Atom() }]);
     default:
       return new Scene([{ motion: single(id) }]);
   }
@@ -174,7 +184,8 @@ export class Scene {
     if (this.lead.turn) {
       this.turn = (dir) => { for (const { motion } of this.parts) motion.turn(dir); };
     }
-    if (this.lead.nucleus) this.nucleus = this.lead.nucleus;
+    // A nucleus to be drawn as a dot: one that is not a charge of the scene.
+    if (this.lead.nucleus && this.parts.length === 1) this.nucleus = this.lead.nucleus;
   }
   get restartOnChange() { return this.lead.restartOnChange; }
   /** The angular frequency of what repeats, if anything does. */

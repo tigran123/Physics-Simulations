@@ -3,6 +3,8 @@
 
 import { History, STEP, CAPACITY, VX, VY } from './physics/trajectory.js';
 import { FieldLines } from './physics/lines.js';
+import { fieldSum } from './physics/field.js';
+import { traceLines, gridField, between } from './physics/tracer.js';
 import { PRESETS, ALL_IDS, MAX_CHARGES, defaults, makeMotion } from './physics/presets.js';
 import { SYSTEMS, PARTICLES, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physics/units.js';
 import { View } from './render/view.js';
@@ -45,8 +47,11 @@ const sim = {
   hists: [hist],             // and their histories, as the motion wants them
   // How the field lines are drawn.  'own': one charge, its own exact lines (lines.js).
   // 'flux': several charges on one axis, the curves of constant flux, drawn by the map's
-  // shader (flux.js).  'none': several charges otherwise, which have no lines yet.
+  // shader (flux.js).  'traced': several charges otherwise, followed through the summed
+  // field every frame (tracer.js) and left in `traced`.
   lineMode: 'own',
+  traced: null,
+  traceMs: 0,
   // Lines to a charge.  The slider's number is for one charge or two; three get two
   // thirds of it each and four a half, so that the picture is no more crowded.
   get linesEach() {
@@ -221,7 +226,7 @@ function writeAddress() {
     if (old.has('units')) q.set('units', sim.units);
     if (old.has('scale')) q.set('scale', String(sim.scale));
     if (sim.probeOn && sim.full) q.set('probe', `${probe.x.toFixed(2)},${probe.y.toFixed(2)}`);
-    for (const name of ['lang', 'theme', 'panel', 'bare', 'pond']) if (old.has(name)) q.set(name, old.get(name));
+    for (const name of ['lang', 'theme', 'panel', 'bare', 'pond', 'trace']) if (old.has(name)) q.set(name, old.get(name));
     if (old.has('paused') && sim.paused) q.set('paused', '1');       // a clock set running again is not a stopped one
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 300);
@@ -296,7 +301,7 @@ function start() {
   sim.motion = makeMotion(sim.preset, sim.params[sim.preset]);
   sim.charges = pool.slice(0, sim.motion.parts.length);
   sim.hists = sim.charges.map((c) => c.hist);
-  sim.lineMode = sim.charges.length === 1 ? 'own' : sim.motion.axis && map.ok ? 'flux' : 'none';
+  sim.lineMode = sim.charges.length === 1 ? 'own' : sim.motion.axis && map.ok ? 'flux' : 'traced';
   signs();
   if (sim.motion.turn) sim.motion.dir = sim.dir;
   sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);
@@ -348,6 +353,89 @@ function camera() {
   }
 }
 
+// --------------------------------------------------------- lines to be followed
+
+// ?trace=cpu: follow the lines through the exact field, as where the card cannot hand a
+// grid of it back.  It is slow, so half the lines, each a little less exactly.
+const exactOnly = new URLSearchParams(location.search).get('trace') === 'cpu';
+const four = new Float64Array(4);
+const exactField = (x, y, out) => { fieldSum(sim.charges, sim.cm, x, y, hist.tLast, four, sim.from); out[0] = four[0]; out[1] = four[1]; };
+
+/** What the tracer is told: the box to stay in is the screen and a fifth of it beyond each edge. */
+function tracing(count = sim.linesEach, tol) {
+  const { view } = sim, mx = 0.2 * (view.right - view.left), my = 0.2 * (view.top - view.bottom);
+  return { cm: sim.cm, t: hist.tLast, count, tol, from: sim.from, box: [view.left - mx, view.bottom - my, view.right + mx, view.top + my] };
+}
+
+/**
+ * How fine a grid of the field the lines are to be followed through: CSS pixels to a
+ * cell.  The faster a charge, the thinner the shells its turns send out (a charge at
+ * 0.8 c on a circle sends a front a few hundredths of a unit thick), and a line that
+ * crosses one must find it in the grid.  Measured against lines followed through the
+ * exact field: at 0.47 c (the atom's electron) five pixels a cell leave one line in ten
+ * three pixels out and three keep them within one and a half; at 0.8 c five leave them
+ * tens of pixels out, three about ten, two under five.  A finer grid costs the card
+ * little (one millisecond at five pixels, four at two, on the card this was written
+ * with, for a screen of 1920 by 1080) and the read-back in proportion to its points.
+ */
+function cellFor() {
+  let top = 0;
+  for (const c of sim.charges) top = Math.max(top, c.hist.maxSpeed());
+  top /= sim.cm;
+  return top < 0.35 ? 5 : top < 0.6 ? 3 : 2;
+}
+
+/** Follows the field lines of several charges, for this frame's picture (sim.traced). */
+function trace() {
+  sim.traced = null;
+  if (sim.lineMode !== 'traced' || !sim.show.lines || !sim.exact) return;
+  const grid = exactOnly ? null : map.grid(sim, cellFor());
+  if (grid) sim.traced = traceLines(sim.charges, gridField(grid, sim.charges, sim.cm, hist.tLast, sim.from), tracing());
+  else sim.traced = traceLines(sim.charges, exactField, tracing(Math.max(4, 2 * Math.round(sim.linesEach / 4)), 5e-4));
+}
+
+/**
+ * Lines followed through the card's grid against the same lines followed through the
+ * exact field: how far apart, in CSS pixels, each pair is at worst, as the lines are
+ * drawn.  The middle one of those, the one nine tenths of the way up, and the worst.
+ * A line is the same line in both if it has the same charge and the same place in its
+ * fan; `unpaired` counts those drawn in one and not in the other (a minus's line that
+ * just reaches a plus by one field and just misses it by the other).
+ */
+function linesSelftest() {
+  if (sim.lineMode !== 'traced' || !sim.exact) return { skipped: 'no lines to follow here' };
+  const grid = map.grid(sim, cellFor());
+  if (!grid) return { skipped: 'the card hands back no grid' };
+  const a = traceLines(sim.charges, gridField(grid, sim.charges, sim.cm, hist.tLast, sim.from), tracing());
+  const b = traceLines(sim.charges, exactField, tracing());
+  const key = (l) => `${l.of}:${l.slot}`, other = new Map(b.map((l) => [key(l), l]));
+  const pairs = a.filter((l) => other.has(key(l))).map((l) => [l, other.get(key(l))]);
+  if (!pairs.length) return { lines: a.length, unpaired: a.length + b.length };
+  const { view } = sim, q = [0, 0];
+  const drawn = (line) => {
+    const poly = [];
+    for (let k = 0; k + 1 < line.n; k++) for (let m = 0; m < 6; m++) { between(line, k, m / 6, q); poly.push(q[0], q[1]); }
+    return poly;
+  };
+  const off = pairs.map(([line, twin]) => {
+    const mine = drawn(line), poly = drawn(twin);
+    let worst = 0;
+    for (let v = 0; v < mine.length; v += 2) {
+      const x = mine[v], y = mine[v + 1];
+      if (x < view.left || x > view.right || y < view.bottom || y > view.top) continue;
+      let best = Infinity;
+      for (let j = 0; j + 3 < poly.length; j += 2) {
+        const ax = poly[j], ay = poly[j + 1], bx = poly[j + 2] - ax, by = poly[j + 3] - ay, L = bx * bx + by * by;
+        const u = L > 0 ? Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by) / L)) : 0;
+        best = Math.min(best, Math.hypot(x - ax - u * bx, y - ay - u * by));
+      }
+      worst = Math.max(worst, best);
+    }
+    return worst * view.scale;
+  }).sort((p, r) => p - r);
+  return { lines: a.length, unpaired: a.length + b.length - 2 * pairs.length, median: off[off.length >> 1], ninth: off[Math.floor(0.9 * (off.length - 1))], worst: off[off.length - 1] };
+}
+
 // ----------------------------------------------------------------- the clock
 
 let last = 0, owed = 0, before = 0, wasExact = true;
@@ -368,6 +456,11 @@ function frame(now) {
   if (sim.water.on) pond.tune(now - before);
   before = now;
   sigma();
+  // The lines first: their grid is read back from the card, which makes the card finish
+  // what it has been asked for, and that should be the small grid and not the whole map.
+  const began = performance.now();
+  trace();
+  sim.traceMs += 0.1 * (performance.now() - began - sim.traceMs);      // what following the lines costs a frame, smoothed
   map.draw(sim);
   if (sim.water.on) {
     tendPond();              // a pond of another size may have been asked for, or the card may have lost this one
@@ -629,4 +722,4 @@ layout();                    // again: the panels have their text now, and their
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, map, pond, probe, tips, STEP, selftest: () => map.selftest(sim) };
+window.emrad = { sim, act, painter, map, pond, probe, tips, STEP, selftest: () => map.selftest(sim), linesSelftest };

@@ -5,6 +5,7 @@ import { FieldLines } from '../physics/lines.js';
 import { VX, VY } from '../physics/trajectory.js';
 import { fieldSum, fieldIntegralSum } from '../physics/field.js';
 import { flux, fluxStep } from '../physics/flux.js';
+import { between } from '../physics/tracer.js';
 import { PALETTE } from './palette.js';
 
 const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
@@ -40,10 +41,12 @@ export class Painter {
       if (sim.show.fronts) this.fronts(sim);
       if (sim.show.arrows) this.needles(sim);
       // The lines of one charge are drawn here.  Those of several on one axis are drawn
-      // by the map's shader (glmap.js), and here they get their arrowheads.
+      // by the map's shader (glmap.js), and here they get their arrowheads; those of
+      // several otherwise have been followed through the field (main.js) and are drawn here.
       if (sim.show.lines && sim.exact) {
         if (sim.lineMode === 'own') this.lines(sim);
         else if (sim.lineMode === 'flux') this.fluxArrows(sim);
+        else if (sim.traced) this.traced(sim);
       }
       for (const c of sim.charges) this.cone(sim, c);
       if (sim.pull) this.pull(sim);
@@ -347,6 +350,59 @@ export class Painter {
       }
     }
     ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  /**
+   * The lines of several charges as the tracer left them (physics/tracer.js): through
+   * each line's vertices in the directions kept with them, which is a smooth curve where
+   * straight runs would show every step; and arrowheads along the field, the first
+   * ARROW_FIRST along the line from the charge it began on and one every ARROW_EVERY after.
+   */
+  traced(sim) {
+    const { view } = sim, ctx = this.ctx, q = this.q;
+    const W = view.w, H = view.h;
+    ctx.beginPath();
+    for (const { p, n } of sim.traced) {
+      ctx.moveTo(view.sx(p[0]), view.sy(p[1]));
+      for (let b = 4; b < 4 * n; b += 4) {
+        const a = b - 4, third = Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1]) / 3;
+        ctx.bezierCurveTo(
+          view.sx(p[a] + third * p[a + 2]), view.sy(p[a + 1] + third * p[a + 3]),
+          view.sx(p[b] - third * p[b + 2]), view.sy(p[b + 1] - third * p[b + 3]),
+          view.sx(p[b]), view.sy(p[b + 1]));
+      }
+    }
+    const onMap = sim.mapWorks && sim.show.map !== 'off';
+    ctx.lineWidth = 1.3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = onMap ? this.c.lineOnMap : this.c.line;
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (const line of sim.traced) {
+      const { p, n, along } = line, size = 6.5 * along;
+      let gone = 0, next = ARROW_FIRST, lastX = -1e9, lastY = -1e9;
+      for (let k = 0; k + 1 < n; k++) {
+        const a = 4 * k, b = a + 4, L = Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1]);
+        for (; next <= gone + L; next += ARROW_EVERY) {
+          const u = (next - gone) / L;
+          between(line, k, u, q);
+          const sx = view.sx(q[0]), sy = view.sy(q[1]);
+          if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue;
+          if (Math.hypot(sx - lastX, sy - lastY) < ARROW_APART) continue;
+          lastX = sx; lastY = sy;
+          const tx = (1 - u) * p[a + 2] + u * p[b + 2], ty = (1 - u) * p[a + 3] + u * p[b + 3], d = Math.hypot(tx, ty) || 1;
+          const ux = (tx / d) * size, uy = (-ty / d) * size;      // screen y is down
+          ctx.moveTo(sx + ux, sy + uy);
+          ctx.lineTo(sx - 0.6 * ux - 0.55 * uy, sy - 0.6 * uy + 0.55 * ux);
+          ctx.lineTo(sx - 0.6 * ux + 0.55 * uy, sy - 0.6 * uy - 0.55 * ux);
+          ctx.closePath();
+        }
+        gone += L;
+      }
+    }
+    ctx.fillStyle = onMap ? this.c.arrowOnMap : this.c.arrow;
     ctx.fill();
   }
 

@@ -36,6 +36,7 @@
 // frame, γ is not a number, and these are not the field's lines (see field.js).
 
 import { VX, VY, AX, AY } from './trajectory.js';
+import { retardedTime } from './retarded.js';
 
 const LIMIT = 0.995;     // of cm; at and above it the lines are declared invalid
 const TWO_PI = 2 * Math.PI;
@@ -166,21 +167,7 @@ export class FieldLines {
    */
   pointAt(cx, cy, tp, t, cm, out) {
     const hist = this.hist, s = hist.sample(tp, this.sm);
-    const f = (tp - hist.tFirst) / hist.h;
-    let W;
-    if (f <= 0) W = this.w[hist.head];
-    else if (f >= hist.n - 1) W = this.w[hist.slotOf(hist.n - 1)];
-    else {
-      // The cubic through W and its rate at the two samples: a straight run between them
-      // would put the points in the right places but leave corners in the line, and at a
-      // distance a corner in direction is a visible one.
-      const j = Math.floor(f), u = f - j, h = hist.h;
-      const a = hist.slotOf(j), b = hist.slotOf(j + 1);
-      let dw = this.w[b] - this.w[a];                   // W is kept within a turn: unwrap
-      if (dw > Math.PI) dw -= TWO_PI; else if (dw < -Math.PI) dw += TWO_PI;
-      const d0 = this.wd[a] * h, d1 = this.wd[b] * h;
-      W = this.w[a] + u * (d0 + u * ((3 * dw - 2 * d0 - d1) + u * (d0 + d1 - 2 * dw)));
-    }
+    const W = this.angleAt(tp);
     const cw = Math.cos(W), sw = Math.sin(W);
     aberrate(cx * cw - cy * sw, cx * sw + cy * cw, s[VX] / cm, s[VY] / cm, out);
     const reach = cm * (t - tp);
@@ -189,6 +176,39 @@ export class FieldLines {
     return out;
   }
 }
+
+FieldLines.prototype.angleAt = function angleAt(tp) {
+  // The angle W at any moment, between samples or beyond them.
+  const hist = this.hist, f = (tp - hist.tFirst) / hist.h;
+  if (f <= 0) return this.w[hist.head];
+  if (f >= hist.n - 1) return this.w[hist.slotOf(hist.n - 1)];
+  // The cubic through W and its rate at the two samples: a straight run between them
+  // would put the points in the right places but leave corners in the line, and at a
+  // distance a corner in direction is a visible one.
+  const j = Math.floor(f), u = f - j, h = hist.h;
+  const a = hist.slotOf(j), b = hist.slotOf(j + 1);
+  let dw = this.w[b] - this.w[a];                   // W is kept within a turn: unwrap
+  if (dw > Math.PI) dw -= TWO_PI; else if (dw < -Math.PI) dw += TWO_PI;
+  const d0 = this.wd[a] * h, d1 = this.wd[b] * h;
+  return this.w[a] + u * (d0 + u * ((3 * dw - 2 * d0 - d1) + u * (d0 + d1 - 2 * dw)));
+};
+
+/**
+ * pointAt the other way round: which of this charge's own lines passes through the point
+ * (px, py) at time t.  Returns the angle α of that line's rest-frame direction,
+ * (cos α, sin α), as point and pointAt take it; out[0], if given, gets the moment the
+ * point of the line left the charge.  (The direction from where the charge then was is
+ * turned back into its rest frame, which is the aberration with the velocity reversed,
+ * and the precession is taken off.)  `from` is as in retardedTime.
+ */
+FieldLines.prototype.angleOf = function angleOf(px, py, t, cm, out = null, from = 0) {
+  const s = this.sm, tp = retardedTime(this.hist, cm, px, py, t, s, from);
+  const rx = px - s[0], ry = py - s[1], R = Math.hypot(rx, ry);
+  aberrate(rx / R, ry / R, -s[VX] / cm, -s[VY] / cm, back);
+  if (out) out[0] = tp;
+  return Math.atan2(back[1], back[0]) - this.angleAt(tp);
+};
+const back = [0, 0];
 
 /**
  * The direction (nx, ny) of the charge's rest frame as the lab sees it when the charge

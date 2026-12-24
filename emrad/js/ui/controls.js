@@ -6,8 +6,8 @@ import { SQUARES, regime } from '../physics/water.js';
 
 const $ = (id) => document.getElementById(id);
 
-// The scenes of several charges that have their field lines, and so their buttons.
-const READY = ['hertz', 'pair', 'sources'];
+// The motions that go round, and can be turned to go round the other way.
+const TURNS = ['circular', 'ring'];
 
 // The way round the circle, drawn anticlockwise; clockwise is its mirror image (emrad.css).
 const TURN = '<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.3 6.7A7.5 7.5 0 1 0 17.3 17.3M13.1 17.3h4.2v4.2"/></svg>';
@@ -28,12 +28,11 @@ export class Controls {
     this.t = (key) => key;
     this.lang = 'en';
 
-    const scenes = SCENE_IDS.filter((id) => READY.includes(id));
-    this.presetButtons = [...PRESET_IDS, ...scenes].map((id) => {
+    this.presetButtons = [...PRESET_IDS, ...SCENE_IDS].map((id) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.preset = id;
-      if (id === 'circular') {
+      if (TURNS.includes(id)) {
         // Its name, and an arrow for the way round: pressed again, this button turns the charge.
         const name = document.createElement('span');
         name.dataset.i18n = `preset.${id}`;
@@ -41,7 +40,7 @@ export class Controls {
         b.insertAdjacentHTML('beforeend', TURN);
       } else b.dataset.i18n = `preset.${id}`;
       b.addEventListener('click', () => act.preset(id));
-      $(scenes.includes(id) ? 'scenes' : 'presets').append(b);
+      $(SCENE_IDS.includes(id) ? 'scenes' : 'presets').append(b);
       return b;
     });
 
@@ -101,6 +100,19 @@ export class Controls {
     const box = $('params');
     box.replaceChildren();
     for (const [name, def] of Object.entries(PRESETS[sim.preset].params)) {
+      if (def.flag) {
+        // A switch: a box to tick.
+        const row = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
+        row.className = 'check';
+        input.type = 'checkbox';
+        input.id = `param-${name}`;
+        input.checked = !!sim.params[sim.preset][name];
+        text.textContent = t(`param.${name}`);
+        input.addEventListener('change', () => this.act.param(name, input.checked ? 1 : 0));
+        row.append(input, text);
+        box.append(row);
+        continue;
+      }
       const row = document.createElement('div');
       row.className = 'slider';
       const label = document.createElement('label');
@@ -128,9 +140,11 @@ export class Controls {
   refresh() {
     const { sim, t } = this;
     for (const b of this.presetButtons) b.setAttribute('aria-pressed', String(b.dataset.preset === sim.preset));
-    const round = $('presets').querySelector('[data-preset="circular"]');
-    round.querySelector('.turn').classList.toggle('cw', sim.dir < 0);
-    round.setAttribute('aria-label', `${t('preset.circular')}, ${t(sim.dir < 0 ? 'turn.cw' : 'turn.acw')}`);
+    for (const id of TURNS) {
+      const round = document.querySelector(`.presets [data-preset="${id}"]`);
+      round.querySelector('.turn').classList.toggle('cw', sim.dir < 0);
+      round.setAttribute('aria-label', `${t(`preset.${id}`)}, ${t(sim.dir < 0 ? 'turn.cw' : 'turn.acw')}`);
+    }
     $('hint').textContent = t(`hint.${sim.preset}`);
     for (const b of $('sign').querySelectorAll('button')) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.sign) === sim.sign));
@@ -176,9 +190,11 @@ export class Controls {
     $('show-count-out').textContent = String(sim.show.count);
     $('count-row').classList.toggle('off', !sim.show.lines || !sim.exact);
     // How the lines of several charges are drawn, while they are: said with the scene, not with the moment.
-    const how = sim.show.lines && sim.lineMode === 'flux' ? 'about.lines.flux' : '';
+    const how = !sim.show.lines || sim.lineMode === 'own' ? '' : `about.lines.${sim.lineMode}`;
     $('lines-about').hidden = !how;
-    if (how) $('lines-about').textContent = t(how);
+    // (Charges that add up to nothing have a rider: far from them there are no lines to follow.)
+    const neutral = sim.lineMode === 'traced' && sim.charges.reduce((sum, c) => sum + c.sign, 0) === 0;
+    if (how) $('lines-about').textContent = t(how) + (neutral ? ` ${t('about.lines.neutral')}` : '');
     $('rate').value = sim.rate;
     $('rate-out').textContent = '×' + this.num(sim.rate / 3, 2);
     document.body.classList.toggle('paused', sim.paused);

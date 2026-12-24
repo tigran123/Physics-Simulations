@@ -23,13 +23,14 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${
 /** The sliders of a scene with as many charges as it can have. */
 const fullest = (id) => {
   const p = defaults(id);
-  if (PRESETS[id].params.count) p.count = PRESETS[id].params.count.max;
+  if (PRESETS[id].params.charges) p.charges = PRESETS[id].params.charges.max;
   return p;
 };
 
 test('a motion of one charge is a scene of one part; no scene has more charges than the shader adds up', () => {
   for (const id of PRESET_IDS) {
-    const scene = makeMotion(id);
+    // (the atom alone: its nucleus is a charge too unless that is switched off)
+    const scene = makeMotion(id, { ...defaults(id), nucleus: 0 });
     assert.equal(scene.parts.length, 1, id);
     assert.equal(scene.parts[0].sign, 1, id);
   }
@@ -41,12 +42,19 @@ test('a motion of one charge is a scene of one part; no scene has more charges t
   assert.equal(MAX_CHARGES, 4);
 });
 
+test('no slider has a name the address already uses for something else', () => {
+  // A slider's name is its name in the address.  These are the address's own (main.js, readAddress):
+  const taken = ['preset', 'lines', 'fronts', 'grid', 'follow', 'arrows', 'map', 'gain', 'count', 'particle', 'sign', 'dir', 'water', 'depth',
+    'square', 'n', 'rate', 'paused', 'panel', 'view', 'units', 'scale', 'probe', 'bare', 'lang', 'theme', 'pond', 'trace'];
+  for (const id of ALL_IDS) for (const name of Object.keys(PRESETS[id].params)) assert.ok(!taken.includes(name), `${id}: a slider named "${name}"`);
+});
+
 test('a slider for the number of charges makes that many, and says the scene must be made anew', () => {
   for (const id of ALL_IDS) {
-    const count = PRESETS[id].params.count;
+    const count = PRESETS[id].params.charges;
     if (!count) continue;
     assert.equal(count.remake, true, id);
-    for (let n = count.min; n <= count.max; n++) assert.equal(makeMotion(id, { ...defaults(id), count: n }).parts.length, n, id);
+    for (let n = count.min; n <= count.max; n++) assert.equal(makeMotion(id, { ...defaults(id), charges: n }).parts.length, n, id);
   }
 });
 
@@ -127,7 +135,7 @@ test('Hertz\'s dipole: the minus is the plus mirrored in the x axis, gap or no g
 });
 
 test('the row of sources: evenly spaced along y, each a phase step behind the one below it', () => {
-  const p = { count: 4, beta: 0.45, amp: 0.15, sep: 1.5, phase: 60 }, run = begin('sources', p).step(700);
+  const p = { charges: 4, beta: 0.45, amp: 0.15, sep: 1.5, phase: 60 }, run = begin('sources', p).step(700);
   assert.deepEqual(run.scene.axis, [0, 0, 0, 1]);
   assert.ok(run.scene.parts.every((x) => x.sign === 1), 'like charges');
   const om = p.beta / p.amp;
@@ -150,7 +158,7 @@ test('the row of sources: evenly spaced along y, each a phase step behind the on
 });
 
 test('the ring: charges evenly round one circle, and turning round together', () => {
-  const p = { count: 4, beta: 0.6, radius: 1.2 }, run = begin('ring', p).step(500);
+  const p = { charges: 4, beta: 0.6, radius: 1.2 }, run = begin('ring', p).step(500);
   assert.ok(run.scene.turn, 'a ring can be turned round');
   const even = (dir) => {
     const [x0, y0, vx0, vy0] = now(run.hists[0]);
@@ -199,7 +207,13 @@ test('the dipole: a plus and a minus two units apart; the pointer takes the near
 test('a scene of one charge can do what its motion can, and only that', () => {
   assert.ok(makeMotion('free').pull && !makeMotion('free').turn);
   assert.ok(makeMotion('circular').turn && !makeMotion('circular').pull);
-  assert.ok(makeMotion('atom').nucleus);
+  // The atom's nucleus: a charge of the other sign at rest in the middle, or, switched off, a dot to be drawn.
+  const whole = begin('atom').step(300), bare = makeMotion('atom', { loss: 1, nucleus: 0 });
+  assert.deepEqual(whole.scene.parts.map((x) => x.sign), [1, -1]);
+  assert.ok(!whole.scene.nucleus && bare.nucleus && bare.parts.length === 1);
+  assert.deepEqual(now(whole.hists[1]), [0, 0, 0, 0, 0, 0], 'the nucleus is at rest in the middle');
+  assert.ok(Math.hypot(...now(whole.hists[0]).slice(0, 2)) > 0.2, 'and the electron goes round it');
+  assert.equal(PRESETS.atom.params.nucleus.flag && PRESETS.atom.params.nucleus.remake, true);
   assert.ok(!makeMotion('harmonic').pull && !makeMotion('harmonic').turn && !makeMotion('harmonic').nucleus);
   assert.ok(begin('harmonic').scene.om > 0 && begin('uniform').scene.om === undefined, 'what repeats has a frequency');
   assert.equal(makeMotion('uniform').axis, null);
