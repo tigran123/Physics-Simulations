@@ -5,13 +5,18 @@
 // There are two programs.  The exact one is cheap and is drawn at the screen's own
 // resolution; it also draws the field lines of charges on one axis (physics/flux.js),
 // and then at the resolution of the screen's own pixels, for a line shows a coarser one.
-// Cheap for one charge on any machine; for several, on a machine with no graphics card,
-// it is not, and then it too is drawn coarser, by the same rule as the integral.  The history integral, used while the charge is or lately was faster than
+//
+// Cheap for one charge on any machine.  For several it is drawn in two passes: the field
+// into a picture of its own, a point to a CSS pixel or, where frames are slow and it
+// helps, to more; and the screen from that picture, the lines at the screen's own pixels
+// whatever the picture's (SCREEN in shaders.js).  How coarse is settled by Pace (pace.js),
+// for that picture and for the integral's grid alike.  The history integral, used while the charge is or lately was faster than
 // light in the medium, costs many times more for each pixel and gives a field that is
 // smooth over a few pixels anyway, so it is drawn on a coarser grid and stretched; how
 // coarse is settled by how long the frames take.
 
-import { VERTEX, EXACT, INTEGRAL } from './shaders.js';
+import { VERTEX, EXACT, INTEGRAL, SCREEN } from './shaders.js';
+import { Pace } from './pace.js';
 import { fieldSum, fieldIntegralSum } from '../physics/field.js';
 import { flux, fluxStep } from '../physics/flux.js';
 import { MAX_CHARGES } from '../physics/presets.js';
@@ -19,6 +24,7 @@ import { PALETTE, rgba } from './palette.js';
 
 export const MAP_MODES = ['off', 'rad', 'e', 'b', 's'];
 const ROW = 1024, BLOCK = 8;          // texels across, and rows to a charge: four of places and speeds, four of accelerations
+const GRAINS = [1, 1.5, 2, 3, 4];     // CSS pixels to a point of the field's own picture, for several charges: the levels of its Pace
 const BEYOND = 0.2;                   // how much of the screen's size the grid that field lines are followed through reaches beyond each edge
 const COMMON = ['uHist', 'uN', 'uH', 'uCm', 'uCount', 'uSigns', 'uCentre', 'uUnit', 'uMode', 'uGain', 'uRaw', 'uBack', 'uLight'];
 
@@ -27,14 +33,18 @@ export class FieldMap {
     this.canvas = canvas;
     this.data = null;
     this.ok = false;
-    this.coarse = 2;             // screen pixels to one of the integral's, each way
-    this.rough = 0;              // how many steps coarser than it might be the exact map of several charges is
-    this.slow = 0; this.calm = 0; this.gross = 0; this.patience = 600;
+    this.integralPace = new Pace(7);             // the integral's grid: 2 screen pixels to one of its own, up to 8
+    this.exactPace = new Pace(GRAINS.length);    // the picture the field of several charges is worked out in
     this.usedIntegral = false; this.usedMany = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; });
     canvas.addEventListener('webglcontextrestored', () => this.init());
     this.init();
   }
+
+  /** Screen pixels to one of the integral's grid, each way. */
+  get coarse() { return 2 + this.integralPace.level; }
+  /** How many levels coarser than a point to a CSS pixel the field of several charges is worked out. */
+  get rough() { return this.exactPace.level; }
 
   init() {
     const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
@@ -61,6 +71,8 @@ export class FieldMap {
     try {
       this.exact = build(EXACT, ['uFirst', 'uAxis', 'uStep', 'uLine', 'uWidth']);
       this.integral = build(INTEGRAL, ['uSigma', 'uTaper']);
+      this.screen = build(SCREEN, []);
+      for (const name of ['uData', 'uRatio', 'uStep', 'uLine', 'uWidth']) this.screen.u[name] = gl.getUniformLocation(this.screen.prog, name);
     } catch (err) {
       console.warn('The field map is off: its shader did not compile.', err);
       return;
@@ -78,6 +90,7 @@ export class FieldMap {
     // A picture of numbers can be drawn only where the card can draw into floating point.
     this.floats = !!gl.getExtension('EXT_color_buffer_float');
     this.field = null;                                     // the grid of grid(): its texture, framebuffer and numbers
+    this.board = null;                                     // the picture the field of several charges is worked out in
     this.ok = true;
   }
 
@@ -109,17 +122,10 @@ export class FieldMap {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, BLOCK * charges.length, gl.RGBA, gl.FLOAT, d, 0);
   }
 
-  /**
-   * Screen pixels to one of the buffer's, each way, for the exact map: one, or less
-   * where this map draws lines and the screen has finer pixels than CSS counts; and for
-   * several charges, as many steps up from there as slow frames have asked for.
-   */
-  grain(sim) {
-    const fine = this.lines(sim) ? 1 / Math.min(sim.view.dpr, 2) : 1;
-    if (sim.charges.length === 1) return fine;
-    const ladder = [fine, 1, 1.5, 2, 3, 4].filter((g, i) => i === 0 || g > fine);
-    this.rough = Math.min(this.rough, ladder.length - 1);
-    return ladder[this.rough];
+  /** The lines' colour as four numbers: one on the bare page, another over the coloured map. */
+  lineColour(sim) {
+    const colours = PALETTE[sim.theme];
+    return rgba(sim.show.map !== 'off' ? colours.lineOnMap : colours.line);
   }
 
   /** Whether the lines are this map's to draw: charges on one axis, lines wanted, the exact field in use. */
@@ -160,11 +166,11 @@ export class FieldMap {
       gl.uniform1i(u.uFirst, sim.from);
       const axis = sim.motion.axis || [0, 0, 1, 0];
       gl.uniform4f(u.uAxis, axis[0] - view.cx, axis[1] - view.cy, axis[2], axis[3]);
+      // (the lines in this pass only where the card cannot draw into floating point, and there is no second)
       gl.uniform1f(u.uStep, !raw && this.lines(sim) ? fluxStep(sim.linesEach) : 0);
-      const line = rgba(mode ? colours.lineOnMap : colours.line);
+      const line = this.lineColour(sim);
       gl.uniform4f(u.uLine, line[0], line[1], line[2], line[3]);
-      // Lines 1.3 CSS pixels wide, as the canvas draws them; on a coarsened map no thinner than its own pixels show.
-      gl.uniform1f(u.uWidth, Math.max(0.65 * s, 0.55));
+      gl.uniform1f(u.uWidth, 0.65 * s);                    // lines 1.3 CSS pixels wide, as the canvas draws them
     } else { gl.uniform1f(u.uSigma, sim.sigma); gl.uniform1i(u.uTaper, sim.taper); }
     return { centre, unit };
   }
@@ -216,45 +222,72 @@ export class FieldMap {
     const on = this.ok && (sim.show.map !== 'off' || lines) && sim.hist.n >= 2;
     this.canvas.style.visibility = on ? 'visible' : 'hidden';
     this.usedIntegral = on && !sim.exact;
-    this.usedMany = on && sim.exact && sim.charges.length > 1;
+    // Several charges, and a card that can draw numbers: two passes.
+    this.usedMany = on && sim.exact && sim.charges.length > 1 && this.floats;
     if (!on) return;
-    const gl = this.gl;
-    this.fit(sim.view, sim.exact ? this.grain(sim) : this.coarse);
+    const gl = this.gl, { view } = sim;
     this.upload(sim);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    this.uniforms(sim, this.canvas.width, this.canvas.height);
+    // The screen's buffer: at the screen's own pixels where lines are drawn into it.
+    const fine = lines ? 1 / Math.min(view.dpr, 2) : 1;
+    this.fit(view, sim.exact ? fine : this.coarse);
+    const { width, height } = this.canvas;
+    if (!this.usedMany) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, width, height);
+      this.uniforms(sim, width, height);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
+    }
+    // First the field, into its own picture: colours, and ψ beside them.
+    const grain = GRAINS[this.exactPace.level];
+    const w = Math.max(2, Math.round(view.w / grain)), h = Math.max(2, Math.round(view.h / grain));
+    let b = this.board;
+    if (!b || b.w !== w || b.h !== h) {
+      if (b) { gl.deleteFramebuffer(b.fbo); gl.deleteTexture(b.texture); }
+      b = this.board = { w, h, texture: gl.createTexture(), fbo: gl.createFramebuffer() };
+      gl.activeTexture(gl.TEXTURE1);                      // not unit 0, where the histories stay bound
+      gl.bindTexture(gl.TEXTURE_2D, b.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, b.texture, 0);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo);
+    gl.viewport(0, 0, w, h);
+    this.uniforms(sim, w, h, 3);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // Then the screen from it.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    const { prog, u } = this.screen;
+    gl.useProgram(prog);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, b.texture);
+    gl.uniform1i(u.uData, 1);
+    gl.uniform2f(u.uRatio, w / width, h / height);
+    gl.uniform1f(u.uStep, lines ? fluxStep(sim.linesEach) : 0);
+    const line = this.lineColour(sim);
+    gl.uniform4f(u.uLine, line[0], line[1], line[2], line[3]);
+    gl.uniform1f(u.uWidth, (0.65 * width) / view.w);       // lines 1.3 CSS pixels wide, as the canvas draws them
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, null);                   // it is drawn into again next frame
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /**
-   * Told how long the last frame took, in milliseconds: makes the grid coarser when
-   * frames are slow, the integral's or, for several charges, the exact map's.  A screen
-   * that shows sixty frames a second cannot tell whether there is time to spare, only
-   * whether there is too little; so after a long calm the finer grid is simply tried
-   * again, and each time it proves too much, the calm asked for before the next try is
-   * doubled.
-   *
-   * A quarter of a second is no frame at all (several charges on a machine with no
-   * graphics card take that and more): two such running and the grid is made coarser at
-   * once, without waiting to be sure.  Two, because one long frame is what a tab that
-   * slept wakes up with.
+   * Told how long the last frame took, in milliseconds: the grid in use is made coarser
+   * if frames are slow and that helps, and finer again when there is time (pace.js).
+   * One charge's exact field is never made coarser: it costs too little to be the reason.
    */
   tune(ms) {
-    if (!this.usedIntegral && !this.usedMany) { this.slow = this.calm = this.gross = 0; return; }
-    this.gross = ms > 250 ? this.gross + 1 : 0;
-    // A frame three times too long counts for more than one a little too long.
-    if (ms > 26) { this.slow += ms > 80 ? 5 : ms > 45 ? 2 : 1; this.calm = 0; } else { this.calm++; if (ms < 20) this.slow = 0; }
-    if (this.gross >= 2) { this.slow = 21; this.gross = 0; }
-    const coarsest = this.usedIntegral ? this.coarse >= 8 : this.rough >= 5, finest = this.usedIntegral ? this.coarse <= 2 : this.rough <= 0;
-    if (this.slow > 20 && !coarsest) {
-      if (this.usedIntegral) this.coarse++; else this.rough++;
-      this.slow = 0;
-      this.patience = Math.min(this.patience * 2, 100000);
-    } else if (this.calm > this.patience && !finest) {
-      if (this.usedIntegral) this.coarse--; else this.rough--;
-      this.calm = 0;
-    }
+    const pace = this.usedIntegral ? this.integralPace : this.usedMany ? this.exactPace : null;
+    for (const other of [this.integralPace, this.exactPace]) if (other !== pace) other.rest();
+    if (pace) pace.frame(ms);
   }
 
   /**

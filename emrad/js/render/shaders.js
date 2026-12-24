@@ -38,7 +38,7 @@ uniform vec2 uCentre;    // the camera's point, in this buffer's pixels
 uniform float uUnit;     // units of length per pixel
 uniform int uMode;       // 0 the bare page, 1 radiation, 2 |E|, 3 B, 4 energy flow
 uniform float uGain;
-uniform int uRaw;        // for the self-test, write the numbers themselves: 1 the field, 2 the flux function
+uniform int uRaw;        // write numbers, not the picture: 1 the field and 2 the flux function, for the self-test; 3 the colour with the flux function beside it, for SCREEN below
 uniform vec3 uBack;      // the page's background: the colour of no field
 uniform float uLight;    // 1 on a light page, 0 on a dark one
 out vec4 color;
@@ -78,17 +78,16 @@ float tone(float x) { return x / (1.0 + x); }
 
 // The colour for a field E, with cm·B of the whole field and of what is to be shown as
 // "radiation".
-vec4 paint(vec2 E, float B, float Brad) {
-  vec3 c;
-  if (uMode == 0) return vec4(uBack, 1.0);
-  if (uMode == 1) c = twoWay(sign(Brad) * tone(abs(Brad) * 5.0 * uGain));
-  else if (uMode == 2) c = heat(tone(length(E) * 2.0 * uGain));
-  else if (uMode == 3) c = twoWay(sign(B) * tone(abs(B) * 5.0 * uGain));
-  else c = heat(tone(length(E) * abs(B) * 25.0 * uGain * uGain));
-  // A little noise, less than one step of the display, so that smooth slopes do not band.
-  float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  return vec4(c + noise / 255.0, 1.0);
+vec3 tint(vec2 E, float B, float Brad) {
+  if (uMode == 0) return uBack;
+  if (uMode == 1) return twoWay(sign(Brad) * tone(abs(Brad) * 5.0 * uGain));
+  if (uMode == 2) return heat(tone(length(E) * 2.0 * uGain));
+  if (uMode == 3) return twoWay(sign(B) * tone(abs(B) * 5.0 * uGain));
+  return heat(tone(length(E) * abs(B) * 25.0 * uGain * uGain));
 }
+// A little noise, less than one step of the display, so that smooth slopes do not band.
+float grainOf(vec2 at) { return (fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }
+vec4 paint(vec2 E, float B, float Brad) { return vec4(tint(E, B, Brad) + grainOf(gl_FragCoord.xy), 1.0); }
 `;
 
 export const EXACT = COMMON + `
@@ -200,6 +199,7 @@ void main() {
   }
   if (uRaw == 1) { color = vec4(E, B, Brad); return; }
   if (uRaw == 2) { color = vec4(psi, 0.0, 0.0, 0.0); return; }
+  if (uRaw == 3) { color = vec4(tint(E, B, Brad), psi); return; }
   color = paint(E, B, Brad);
   if (uStep > 0.0) {
     // How far ψ is from the nearest line's, and how many pixels that is: ψ changes at
@@ -278,4 +278,48 @@ void main() {
   if (uRaw == 1) color = vec4(E, B, B);
   // There is no telling velocity field from radiation in this sum; "radiation" shows B.
   else color = paint(E, B, B);
+}`;
+
+/**
+ * The second pass, for several charges.  Their field costs a retarded time for every
+ * charge at every point, and on a large screen of fine pixels that is more than a frame
+ * can always afford; but a field is smooth, and need not be worked out at every pixel.
+ * So EXACT writes its colours, and the flux function ψ beside them, into a picture of
+ * its own, as coarse as speed asks (uRaw = 3), and this draws the screen from that
+ * picture, at the screen's own pixels: the colour between the picture's points in
+ * proportion, and the field lines where ψ, taken in proportion too, passes a line's
+ * value.  The lines are thus as sharp as the screen whatever the picture is; drawn in
+ * the first pass they were as coarse as it, and on a screen that kept frames long for
+ * reasons of its own they were drawn at four pixels to one.
+ *
+ * The slope of ψ, which sets the lines' width, is that of the same patch of four points.
+ */
+export const SCREEN = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D uData;      // the colour in rgb, ψ in a
+uniform vec2 uRatio;          // points of that picture to a pixel of this buffer, each way
+uniform float uStep;          // ψ from one line to the next; 0: no lines
+uniform vec4 uLine;           // their colour, and how solid
+uniform float uWidth;         // half their width, in this buffer's pixels
+out vec4 color;
+void main() {
+  ivec2 top = textureSize(uData, 0) - 1;
+  vec2 d = gl_FragCoord.xy * uRatio - 0.5;
+  ivec2 i = ivec2(floor(d));
+  vec2 f = d - vec2(i);
+  vec4 a = texelFetch(uData, clamp(i, ivec2(0), top), 0), b = texelFetch(uData, clamp(i + ivec2(1, 0), ivec2(0), top), 0);
+  vec4 c = texelFetch(uData, clamp(i + ivec2(0, 1), ivec2(0), top), 0), e = texelFetch(uData, clamp(i + ivec2(1, 1), ivec2(0), top), 0);
+  vec4 v = mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+  vec3 col = v.rgb;
+  if (uStep > 0.0) {
+    vec2 slope = vec2(mix(b.a - a.a, e.a - c.a, f.y), mix(c.a - a.a, e.a - b.a, f.x)) * uRatio;      // of ψ, per pixel of this buffer
+    float g = v.a / uStep - 0.5;
+    float off = abs(g - floor(g + 0.5)) * uStep;
+    float away = off / max(length(slope), 1e-20);
+    col = mix(col, uLine.rgb, uLine.a * (1.0 - smoothstep(uWidth - 0.5, uWidth + 0.5, away)));
+  }
+  float noise = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  color = vec4(col + noise, 1.0);
 }`;

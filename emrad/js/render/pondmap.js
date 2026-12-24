@@ -218,6 +218,9 @@ export class PondMap {
    * pond is a new beginning for the water, and one is enough.)
    */
   tune(ms) {
+    // (A quarter of a second is not a frame the pond made slow: a window the browser has
+    // throttled, a tab that slept.  Counted, such frames halved the pond again and again.)
+    if (ms > 250) return;
     if (ms > 30) this.slow += ms > 80 ? 5 : ms > 45 ? 2 : 1; else if (ms < 22) this.slow = 0;
     if (this.slow > 40 && this.cells > FEWEST) { this.cells >>= 1; this.slow = 0; }
   }
