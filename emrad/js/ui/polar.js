@@ -10,8 +10,14 @@
 // A charge faster than light in the medium radiates without accelerating, and all in one
 // direction each side of its path: at the angle θ to the velocity with cos θ = 1/(nβ).
 // Then the figure is those two rays.
+//
+// Several charges: what a far observer receives from all of them together, direction by
+// direction, their waves added and then squared (physics/farfield.js), averaged over a
+// period where the motion has one: lobes where the waves arrive in step, and nothing
+// where they cancel.
 
 import { PALETTE } from '../render/palette.js';
+import { pattern, Running } from '../physics/farfield.js';
 
 const SIZE = 190, R = 78, STEPS = 240;
 
@@ -21,7 +27,12 @@ export class Polar {
     this.ctx = canvas.getContext('2d');
     this.dpr = 0;
     this.f = new Float64Array(STEPS);
+    this.kept = new Running(STEPS);
+    this.frame = 0;
   }
+
+  /** Forgets what it has kept of the pattern of several charges: the scene is another. */
+  clear() { this.kept.clear(); }
 
   /** `none` is what to write when nothing is radiated. */
   draw(sim, none) {
@@ -45,10 +56,18 @@ export class Polar {
     ctx.stroke();
 
     const { hist, cm } = sim, o = hist.slotOf(hist.n - 1) * 6, b = hist.buf;
-    const bx = b[o + 2] / cm, by = b[o + 3] / cm, dx = b[o + 4] / cm, dy = b[o + 5] / cm;
-    const f = this.f;
+    const several = sim.charges.length > 1;
+    const bx = several ? 0 : b[o + 2] / cm, by = several ? 0 : b[o + 3] / cm, dx = b[o + 4] / cm, dy = b[o + 5] / cm;
+    let f = this.f;
     let max = 0;
-    if (bx * bx + by * by < 0.999) {
+    if (several) {
+      // Every other frame the pattern of the moment is added; what is drawn is the average over a period.
+      if (sim.exact) {
+        if (this.frame++ % 2 === 0) { pattern(sim.charges, cm, hist.tLast, f); this.kept.add(hist.tLast, f); }
+        f = this.kept.mean(sim.motion.om ? (2 * Math.PI) / sim.motion.om : 0, this.f);
+        for (let i = 0; i < STEPS; i++) if (f[i] > max) max = f[i];
+      }
+    } else if (bx * bx + by * by < 0.999) {
       for (let i = 0; i < STEPS; i++) {
         const th = (2 * Math.PI * i) / STEPS, nx = Math.cos(th), ny = Math.sin(th);
         const w = (nx - bx) * dy - (ny - by) * dx;
@@ -102,7 +121,7 @@ export class Polar {
       ctx.lineTo(x - 5 * ux + 4 * uy, y - 5 * uy - 4 * ux);
       ctx.closePath(); ctx.fill();
     }
-    ctx.fillStyle = sim.sign > 0 ? col.plus : col.minus;
+    ctx.fillStyle = several ? col.ink : sim.sign > 0 ? col.plus : col.minus;
     ctx.beginPath(); ctx.arc(c, c, 3.5, 0, 2 * Math.PI); ctx.fill();
   }
 }

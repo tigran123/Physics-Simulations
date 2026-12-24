@@ -3,12 +3,13 @@
 
 import { scales, kineticEV, momentumEV, forcePerMass, PARTICLES, SCALE_MIN, SCALE_MAX } from '../physics/units.js';
 import { radiatedPower } from '../physics/field.js';
+import { powers, Running } from '../physics/farfield.js';
 import { sig, sci, quantity } from './format.js';
 import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
 const $ = (id) => document.getElementById(id);
-export const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
+export const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'pall', 'peach', 'freq', 'lambda', 'vphase', 'beam', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
 // Photons of visible light (400 to 700 nm) a particle of charge e sends out per
 // centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
 // The probe's rows: its two fields now, and what one division of its plot is each way.
@@ -25,6 +26,9 @@ export class PhysicsPanel {
     this.lang = 'en';
     this.polar = new Polar($('polar'));
     this.frame = 0;
+    // What several charges radiate, together and each alone: kept as time goes on, and
+    // shown as the average over a period where the motion has one (physics/farfield.js says why).
+    this.sent = new Running(2);
 
     this.value = {};
     for (const key of ROWS) {
@@ -88,6 +92,12 @@ export class PhysicsPanel {
     $('show-tips').checked = sim.tips;
     $('probe-box').hidden = !sim.probeOn;
     showFormulae($('formulae'), sim.preset, sim.units, this.t, sim.n > 1, sim.water.on);
+    // With several charges: whose the numbers are, and what the pattern is of.
+    const several = sim.charges.length > 1;
+    $('numbers-of').hidden = !several;
+    $('pattern-hint').textContent = this.t(several ? 'pattern.hint.many' : 'pattern.hint');
+    this.sent.clear();
+    this.polar.clear();
     this.frame = 0;
     this.update();
   }
@@ -98,6 +108,12 @@ export class PhysicsPanel {
     if (!sim.full) return;
     this.polar.draw(sim, this.t('pattern.none'));
     if (sim.probeOn) this.probe.draw(['Ex', 'Ey', sim.units === 'si' ? 'cB' : 'B'], sim.theme, this.scales.field);
+    // Every other frame, what the group is sending far away is added to the running average.
+    const several = sim.charges.length > 1, period = sim.motion.om ? (2 * Math.PI) / sim.motion.om : 0;
+    if (several && sim.exact && this.frame % 2 === 0) {
+      const p = powers(sim.charges, sim.cm, sim.hist.tLast);
+      this.sent.add(sim.hist.tLast, [p.all, p.each]);
+    }
     if (this.frame++ % 6) return;
 
     const { hist } = sim, s = this.scales, u = s.units;
@@ -122,6 +138,14 @@ export class PhysicsPanel {
     // In a medium, above its light speed, Liénard's formula has nothing to say.
     const power = radiatedPower(vx, vy, ax, ay, sim.cm);
     value.power.textContent = Number.isNaN(power) ? NONE : this.q(power * s.power, u.power);
+    // Several charges: what they radiate together, and what each would alone, added up.
+    value.pall.parentElement.hidden = value.peach.parentElement.hidden = !several;
+    if (several) {
+      const [all, each] = this.sent.mean(period);
+      const none = !sim.exact || !this.sent.t.length;
+      value.pall.textContent = none ? NONE : this.q(all * s.power, u.power);
+      value.peach.textContent = none ? NONE : this.q(each * s.power, u.power);
+    }
     const medium = sim.n > 1, nb = v * sim.n;
     for (const key of ['cm', 'nbeta', 'threshold', 'angle', 'photons']) value[key].parentElement.hidden = !medium;
     if (medium) {
@@ -138,6 +162,20 @@ export class PhysicsPanel {
     if (om) {
       value.freq.textContent = quantity((om / (2 * Math.PI)) * s.frequency, this.unit('Hz'), lang);
       value.lambda.textContent = this.q(((2 * Math.PI * sim.cm) / om) * s.length, u.length);
+    }
+    // A row of sources: how fast the phase of their swing runs along the row, and where
+    // the waves of all of them leave in step.  A minus in place of a plus is half a turn of phase.
+    const row = sim.preset === 'sources';
+    value.vphase.parentElement.hidden = value.beam.parentElement.hidden = !row;
+    if (row) {
+      const p = sim.params.sources;
+      let phase = (p.phase * Math.PI) / 180 + (p.alt ? Math.PI : 0);
+      phase = Math.atan2(Math.sin(phase), Math.cos(phase));                       // within half a turn either way
+      const still = Math.abs(phase) < 1e-9, speed = still ? Infinity : (om * p.sep) / Math.abs(phase);
+      value.vphase.textContent = still ? '∞' : `${sig(speed, lang)} c`;
+      // cos θ = c_m / (the phase's speed), θ from the way the phase runs; told from the row's upward direction
+      const cos = still ? 0 : (sim.cm * phase) / (om * p.sep);
+      value.beam.textContent = Math.abs(cos) <= 1 ? `${sig((Math.acos(cos) * 180) / Math.PI, lang)}°` : NONE;
     }
     value.slow.textContent = this.t('readout.slow.value', { x: sci(1 / (sim.rate * s.time), lang, 2) });
     // The pond: its slowest wave, the finger against it, and its own clock against the one on the wall.

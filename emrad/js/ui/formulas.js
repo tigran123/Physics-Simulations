@@ -98,6 +98,24 @@ function hyperbola() {
   return math(sup(mi('x'), mn('2')), mo('−'), sup(mi('c'), mn('2')), sup(mi('t'), mn('2')), mo('='), frac(sup(mi('c'), mn('4')), sup(mi('g'), mn('2'))));
 }
 
+/** A dipole of moment p: the power it radiates, at low speed. */
+function hertz(system) {
+  const pdd2 = sup(`<mover>${mi('p')}<mo>¨</mo></mover>`, mn('2')), c3 = sup(mi('c'), mn('3'));
+  return math(mi('P'), mo('='), system === 'si'
+    ? frac(pdd2, row(mn('6'), mi('π'), eps0, c3))
+    : frac(row(mn('2'), pdd2), row(mn('3'), c3)));
+}
+
+/** A row of sources d apart, each a phase φ behind the one before: where their waves leave in step. */
+function rowBeams() {
+  return math(mi('cos'), mi('θ'), mo('='), paren(frac(mi('φ'), row(mn('2'), mi('π'))), mo('+'), mi('m')), frac(mi('λ'), mi('d')));
+}
+
+/** N like charges evenly round a circle turned at ω: the frequencies of what they send. */
+function ringTones() {
+  return math(sub(mi('ω'), mi('m')), mo('='), mi('m'), mi('N'), mi('ω'), mo(','), `<mspace width="1em"/>`, mi('m'), mo('='), mn('1'), mo(','), mn('2'), mo(','), mi('…'));
+}
+
 /** What is on the water: the law of its waves, the slowest of them, and the shallows. */
 function water(t) {
   const caption = (key) => `<p class="f-caption">${t(key)}</p>`;
@@ -118,6 +136,11 @@ const OWN = {
   random: [['f.larmor', larmor]],
   atom: [['f.circle', circle], ['f.atom', fall]],
   hyperbolic: [['f.hyperbolic', hyperbola]],
+  dipole: [['f.larmor', larmor]],
+  hertz: [['f.dipole', dipole], ['f.hertz', hertz]],
+  pair: [['f.larmor', larmor]],
+  sources: [['f.dipole', dipole], ['f.row', rowBeams]],
+  ring: [['f.circle', circle], ['f.ring', ringTones]],
 };
 
 /**

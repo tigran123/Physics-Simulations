@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { showFormulae } from '../js/ui/formulas.js';
-import { PRESET_IDS } from '../js/physics/presets.js';
+import { ALL_IDS as PRESET_IDS } from '../js/physics/presets.js';
 import { STRINGS } from '../js/strings.js';
 
 const t = (key) => STRINGS.en[key] ?? key;
@@ -29,7 +29,8 @@ test('every formula is well-formed MathML, for every motion, in SI and in Gaussi
         const m = { innerHTML: '' };
         showFormulae(m, preset, system, t, medium);
         wellFormed(m.innerHTML);
-        assert.equal(m.innerHTML.includes('<mi>ω</mi>'), medium, `${preset}, ${system}: Frank and Tamm's formula goes with a medium`);
+        // (told by its W, the energy: ω is in the ring's formula too)
+        assert.equal(m.innerHTML.includes('<mi>W</mi>'), medium, `${preset}, ${system}: Frank and Tamm's formula goes with a medium`);
       }
       const box = { innerHTML: '' };
       showFormulae(box, preset, system, t);

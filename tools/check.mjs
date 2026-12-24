@@ -318,6 +318,64 @@ for (const [lang, dpr] of [['en', 1], ['ru', 2]]) {
   }
 }
 
+// The numbers of several charges: what they radiate together against what each would
+// alone, averaged over a period; the pattern of all of them; for a row of sources, how
+// fast the phase runs along it and where the beam leaves.  The rows are there by the
+// scene, not by the moment, and the panel keeps its height while they fill.
+for (const [query, lang, low, high, what] of [
+  ['preset=hertz&beta=0.1&amp=0.2', 'en', 1.9, 2.05, 'a small slow pair sends twice what its charges would alone'],
+  ['preset=ring&charges=2&beta=0.2', 'ru', 0, 0.2, 'two like charges across a ring all but cancel'],
+  // (a little under twice at 0.2 c: the circle is not small against the wavelength, which is 31 of its radii)
+  ['preset=ring&charges=2&beta=0.2&alt=1', 'en', 1.75, 2.05, 'two unlike ones are a dipole'],
+  ['preset=sources&charges=4&phase=60', 'ru', 0.8, 1.2, 'sources a wavelength apart send about what they would alone'],
+]) {
+  const page = await open(`/emrad/?${query}&view=full&panel=0&rate=8&lang=${lang}`, { width: 1440, height: 900 });
+  const state = `(() => {
+    const { sim, numbers } = window.emrad, period = (2 * Math.PI) / sim.motion.om;
+    const row = (key) => { const dd = numbers.value[key], div = dd.parentElement; return div.hidden ? null : dd.textContent; };
+    const [all, each] = numbers.sent.mean(period);
+    const polar = document.getElementById('polar'), px = polar.getContext('2d').getImageData(0, 0, polar.width, polar.height).data;
+    let ink = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] > 100) ink++;
+    return { t: sim.t, period, kept: numbers.sent.span, ratio: all / each, pall: row('pall'), peach: row('peach'), vphase: row('vphase'), beam: row('beam'), power: row('power'),
+      of: document.getElementById('numbers-of').hidden ? '' : document.getElementById('numbers-of').textContent, hint: document.getElementById('pattern-hint').textContent,
+      height: document.getElementById('physics').scrollHeight, ink };
+  })()`;
+  try {
+    await page.wait(300);
+    const early = await page.eval(state);
+    await until(page, `window.emrad.numbers.sent.span > 1.2 * (2 * Math.PI) / window.emrad.sim.motion.om`, 40000);
+    await page.wait(400);
+    const r = await page.eval(state);
+    if (!(r.ratio >= low && r.ratio <= high)) fail(`${query}: ${what}; here together is ${r.ratio} of each alone`);
+    if (!r.pall || !r.peach || r.pall === '—' || r.peach === '—' || !r.power) fail(`${query}: the rows read "${r.pall}" and "${r.peach}"`);
+    if (!r.of || /numbers\./.test(r.of) || !/(together|вместе)/.test(r.of)) fail(`${query}: nothing says whose the numbers are ("${r.of}")`);
+    if (!/(far away|далёкий)/.test(r.hint)) fail(`${query}: the pattern is explained as "${r.hint.slice(0, 60)}…"`);
+    if (!(r.ink > 400)) fail(`${query}: no pattern drawn (${r.ink} pixels)`);
+    if (early.height !== r.height) fail(`${query}: the numbers' panel changed its height as the rows filled, from ${early.height} to ${r.height}`);
+    const row = query.includes('sources');
+    if (row !== (r.vphase !== null && r.beam !== null)) fail(`${query}: the row's two lines are ${r.vphase === null ? 'hidden' : 'shown'}`);
+    // a phase step of 60° over 2.1 units at ω = 3: 6.02 c, and a beam at 80.4° from the row
+    if (row && (!/^6[.,]02 c$/.test(r.vphase) || !/^80[.,]4°$/.test(r.beam))) fail(`${query}: the phase runs at "${r.vphase}" and the beam leaves at "${r.beam}"`);
+    for (const e of page.errors) fail(`${query}: ${e}`);
+    console.log(`${query.padEnd(64)} together ${r.ratio.toFixed(3)} of each alone${row ? `; phase at ${r.vphase}, beam at ${r.beam}` : ''}`);
+  } finally {
+    await page.close();
+  }
+}
+{
+  // One charge: no such rows, and the pattern is its own.
+  const page = await open('/emrad/?preset=harmonic&view=full&panel=0');
+  try {
+    await page.wait(600);
+    const r = await page.eval(`(() => { const v = window.emrad.numbers.value; return { hidden: ['pall', 'peach', 'vphase', 'beam'].every((k) => v[k].parentElement.hidden), of: document.getElementById('numbers-of').hidden, hint: document.getElementById('pattern-hint').textContent }; })()`);
+    if (!r.hidden || !r.of || !/arrow/.test(r.hint)) fail(`one charge: the rows of several are ${r.hidden ? 'hidden' : 'shown'}, the pattern is explained as "${r.hint.slice(0, 50)}…"`);
+    for (const e of page.errors) fail(`one charge, numbers: ${e}`);
+  } finally {
+    await page.close();
+  }
+}
+
 // The home page.
 {
   const page = await open('/?lang=ru');

@@ -724,4 +724,4 @@ layout();                    // again: the panels have their text now, and their
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, map, pond, probe, tips, STEP, selftest: () => map.selftest(sim), linesSelftest };
+window.emrad = { sim, act, painter, map, pond, probe, tips, numbers: physicsPanel, STEP, selftest: () => map.selftest(sim), linesSelftest };
