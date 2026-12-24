@@ -67,6 +67,7 @@
     <h2 data-i18n="section.water"></h2>
     <label class="check"><input type="checkbox" id="water-on"><span data-i18n="water.show"></span></label>
     <div id="water-box" hidden>
+      <p class="hint" id="water-hint"></p>
       <div class="slider">
         <label for="water-depth" data-i18n="water.depth"></label><output id="water-depth-out"></output>
         <input type="range" id="water-depth" min="0" max="1" step="0.005">
@@ -76,6 +77,16 @@
         <button type="button" data-depth="2" data-i18n="depth.puddle"></button>
         <button type="button" data-depth="30" data-i18n="depth.pond"></button>
       </div>
+      <div class="slider">
+        <label for="water-square" data-i18n="water.square"></label><output id="water-square-out"></output>
+        <input type="range" id="water-square" min="0" max="6" step="1">
+      </div>
+      <div class="presets three" id="sizes" role="group">
+        <button type="button" data-square="0.2" data-i18n="size.needle"></button>
+        <button type="button" data-square="2" data-i18n="size.finger"></button>
+        <button type="button" data-square="20" data-i18n="size.duck"></button>
+      </div>
+      <p class="hint" id="water-note"></p>
     </div>
   </section>
   <section>

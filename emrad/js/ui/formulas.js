@@ -98,6 +98,15 @@ function hyperbola() {
   return math(sup(mi('x'), mn('2')), mo('−'), sup(mi('c'), mn('2')), sup(mi('t'), mn('2')), mo('='), frac(sup(mi('c'), mn('4')), sup(mi('g'), mn('2'))));
 }
 
+/** What is on the water: the law of its waves, the slowest of them, and the shallows. */
+function water(t) {
+  const caption = (key) => `<p class="f-caption">${t(key)}</p>`;
+  const law = math(sup(mi('ω'), mn('2')), mo('='), paren(mi('g'), mi('k'), mo('+'), frac(row(mi('σ'), sup(mi('k'), mn('3'))), mi('ρ'))), mi('tanh'), mo('&#8289;'), row(mi('k'), mi('h')));
+  const slowest = math(sub(mi('c'), mi('min')), mo('='), `<mroot>${frac(row(mn('4'), mi('g'), mi('σ')), mi('ρ'))}${mn('4')}</mroot>`, mo('≈'), mn('23'), `<mtext>&#160;${t('unit.cm/s')}</mtext>`);
+  const shallow = math(mi('c'), mo('='), `<msqrt>${row(mi('g'), mi('h'))}</msqrt>`);
+  return [caption('f.water'), law, caption('f.slowest'), slowest, caption('f.shallow'), shallow];
+}
+
 const OWN = {
   free: [['f.larmor', larmor]],
   uniform: [['f.uniform', uniform]],
@@ -113,9 +122,9 @@ const OWN = {
 
 /**
  * Fills `box` with the formulae for the motion in force, in the chosen system of units;
- * `medium` adds what a refractive index changes.
+ * `medium` adds what a refractive index changes, and `pond` what holds on the water.
  */
-export function showFormulae(box, preset, system, t, medium = false) {
+export function showFormulae(box, preset, system, t, medium = false, pond = false) {
   const caption = (key) => `<p class="f-caption">${t(key)}</p>`;
   const [sum, vel, rad, rest] = field(system);
   const parts = [
@@ -130,5 +139,6 @@ export function showFormulae(box, preset, system, t, medium = false) {
     parts.splice(9, 0, `<p class="f-note">${t('f.medium')}</p>`);          // after the field, before the power
     parts.push(caption('f.cone'), cone(), caption('f.franktamm'), frankTamm(system));
   }
+  if (pond) parts.push(...water(t));
   box.innerHTML = parts.join('');
 }

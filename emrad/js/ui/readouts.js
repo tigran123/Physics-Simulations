@@ -8,7 +8,7 @@ import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
 const $ = (id) => document.getElementById(id);
-const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow'];
+const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
 // Photons of visible light (400 to 700 nm) a particle of charge e sends out per
 // centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
 const PHOTONS_PER_CM = (2 * Math.PI / 137.035999) * (1 / 400e-7 - 1 / 700e-7);
@@ -74,7 +74,7 @@ export class PhysicsPanel {
     for (const b of $('particle').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.particle === sim.particle));
     $('show-probe').checked = sim.probeOn;
     $('probe-box').hidden = !sim.probeOn;
-    showFormulae($('formulae'), sim.preset, sim.units, this.t, sim.n > 1);
+    showFormulae($('formulae'), sim.preset, sim.units, this.t, sim.n > 1, sim.water.on);
     this.frame = 0;
     this.update();
   }
@@ -89,7 +89,10 @@ export class PhysicsPanel {
 
     const { hist } = sim, s = this.scales, u = s.units;
     const o = hist.slotOf(hist.n - 1) * 6, b = hist.buf;
-    const vx = b[o + 2], vy = b[o + 3], ax = b[o + 4], ay = b[o + 5];
+    // A charge coming to rest never quite arrives, and 10⁻²⁵ c is not worth its digits:
+    // below a millionth of c, and of the acceleration that goes with it, it is at rest.
+    const still = Math.hypot(b[o + 2], b[o + 3]) < 1e-6, calm = Math.hypot(b[o + 4], b[o + 5]) < 1e-6;
+    const vx = still ? 0 : b[o + 2], vy = still ? 0 : b[o + 3], ax = calm ? 0 : b[o + 4], ay = calm ? 0 : b[o + 5];
     const v = Math.hypot(vx, vy), a = Math.hypot(ax, ay);
     value.v.textContent = `${sig(v, lang)} c = ${quantity(v * s.speed, this.unit(u.speed), lang, { prefix: false })}`;
     value.gamma.textContent = sig(1 / Math.sqrt(1 - v * v), lang, 4);
@@ -123,6 +126,15 @@ export class PhysicsPanel {
       value.lambda.textContent = this.q(((2 * Math.PI * sim.cm) / om) * s.length, u.length);
     }
     value.slow.textContent = this.t('readout.slow.value', { x: sci(1 / (sim.rate * s.time), lang, 2) });
+    // The pond: its slowest wave, the finger against it, and its own clock against the one on the wall.
+    const w = sim.water;
+    value.wslowest.parentElement.hidden = value.wfinger.parentElement.hidden = value.wtime.parentElement.hidden = !w.on;
+    if (w.on) {
+      const cms = this.unit('cm/s'), finger = v * sim.n * w.slowest, pace = sim.rate * w.tau;
+      value.wslowest.textContent = `${sig(w.slowest, lang)} ${cms}`;
+      value.wfinger.textContent = `${sig(finger, lang)} ${cms}`;
+      value.wtime.textContent = pace < 1 ? this.t('readout.wtime.slow', { x: sig(1 / pace, lang) }) : this.t('readout.wtime.fast', { x: sig(pace, lang) });
+    }
 
     if (sim.probeOn) {
       const now = this.probe.now;

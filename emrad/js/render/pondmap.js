@@ -145,9 +145,11 @@ export class PondMap {
    * exact over any step; only the finger's path is coarser).
    *
    * Before that past the finger is taken to have moved uniformly, as the charge is
-   * before its history begins, and the water to have settled to that: unless it was
-   * faster than the slowest wave, when what the water would have settled to is a wake
-   * as long as the pond is wide, and the pond is begun at rest instead.
+   * before its history begins, and the water to have settled to that; but with a wake,
+   * if it has one, that fades out over two units of time behind it (Pond.steady says
+   * how), since the wake it would truly have is as long as the pond is wide and longer.
+   * The past then replayed draws the wake out again.  A pond begun at rest instead sends
+   * out a splash, which the field beside it, having the whole past, does not have.
    */
   restart(sim, span = SPAN) {
     const { hist } = sim, pond = this.pond, sq = sim.water.square;
@@ -157,8 +159,7 @@ export class PondMap {
     this.aim(sim, p[0], p[1], true);
     const o = hist.slotOf(j) * 6, perSecond = sq / this.tau;
     const vx = hist.buf[o + 2] * perSecond, vy = hist.buf[o + 3] * perSecond;
-    if (Math.hypot(vx, vy) < 0.97 * this.slowest) pond.steady(p[0], p[1], vx, vy);
-    else pond.reset(p[0], p[1]);
+    pond.steady(p[0], p[1], vx, vy, 0.5 / this.tau);
     pond.setStep(COARSE * this.dt);
     for (let done = 1; j + COARSE <= newest; j += COARSE, done++) {
       const q = this.place(sim, j + COARSE);

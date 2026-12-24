@@ -65,3 +65,10 @@ test('every colour map says what it shows', () => {
   for (const mode of modes) if (mode !== 'off') assert.ok(`about.${mode}` in SIM.en, `about.${mode}`);
   assert.ok('about.rad.whole' in SIM.en);
 });
+
+test('every motion says what to look for on the water, and every kind of water says what it is', () => {
+  for (const id of PRESET_IDS) assert.ok(`whint.${id}` in SIM.en, `whint.${id}`);
+  for (const kind of ['same', 'deep', 'ripples', 'small']) assert.ok(`note.water.${kind}` in SIM.en, kind);
+  for (const who of ['needle', 'finger', 'duck']) assert.ok(`pane.water.${who}` in SIM.en && `size.${who}` in SIM.en, who);
+  for (const lang of ['en', 'ru']) for (const kind of ['same', 'deep', 'ripples']) assert.ok(SIM[lang][`note.water.${kind}`].includes('{c}'), `${lang}, ${kind}: the speed is named`);
+});

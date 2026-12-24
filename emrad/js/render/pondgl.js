@@ -202,7 +202,7 @@ export class PondGL {
   }
 
   reset(x, y) { this.ref.reset(x, y); this.upload(); }
-  steady(x, y, vx, vy) { this.ref.steady(x, y, vx, vy); this.upload(); }
+  steady(x, y, vx, vy, fade) { this.ref.steady(x, y, vx, vy, fade); this.upload(); }
 
   setStep(dt) {
     this.dt = dt;

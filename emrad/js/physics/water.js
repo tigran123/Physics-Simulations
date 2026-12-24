@@ -75,6 +75,24 @@ export function waterSeconds(square, depth, n = 1, w = WATER) {
   return square / (n * slowestWave(depth, w).c);
 }
 
+/** What one grid square of the picture may be on the water, in cm: from a needle's ripples to a duck's wake. */
+export const SQUARES = [0.2, 0.5, 1, 2, 5, 10, 20];
+
+/**
+ * What kind of water the reader is looking at, with a grid square of `square` cm and a
+ * depth of `depth` cm, judged by the waves that fit the picture, from one square long to
+ * ten:
+ *
+ *   'same'     they all travel at nearly one speed (within an eighth): shallow water
+ *   'ripples'  the shorter the faster: surface tension carries them
+ *   'deep'     the longer the faster: gravity does
+ */
+export function regime(square, depth, w = WATER) {
+  const c = [1, 2, 5, 10].map((lengths) => phaseSpeed((2 * Math.PI) / (lengths * square), depth, w));
+  if (Math.max(...c) / Math.min(...c) < 1.125) return 'same';
+  return c[0] > c[3] ? 'ripples' : 'deep';
+}
+
 /**
  * The matrix that carries (η, η′) of a damped oscillator over a time dt:
  * [p11, p12, p21, p22].  Exact, whatever dt.
@@ -218,21 +236,30 @@ export class Pond {
    *
    * Where k·v = ω the finger keeps pace with a wave, and only the damping bounds it:
    * those components are the wake.
+   *
+   * With `fade` (1/s) it is the water around a finger whose push has grown as e^(fade·t)
+   * instead: the same with s = fade − i k·v for −i k·v, η = S ω²/(s² + 2γs + ω²), η′ = sη.
+   * What such a finger did a time t ago counts for e^(−fade·t) of what it does now, so its
+   * wake fades out behind it, the older the fainter, and never reaches round the box:
+   * a wake to begin a pond with, that the true motion then draws out to its full length.
    */
-  steady(x, y, vx, vy) {
+  steady(x, y, vx, vy, fade = 0) {
     const { nx, ny, ex, ey, S } = this;
     this.phases(x, y);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const m = j * nx + i;
       const kv = this.mx[i] * this.qx * vx + this.my[j] * this.qy * vy;
-      const om2 = this.om2[m], dr = om2 - kv * kv, di = -2 * this.gamma[m] * kv;
+      const om2 = this.om2[m], g = this.gamma[m];
+      const dr = om2 + fade * fade - kv * kv + 2 * g * fade, di = -2 * (fade + g) * kv;
       const den = dr * dr + di * di;
-      const ar = den > 0 ? (S[m] * om2 * dr) / den : (om2 > 0 ? 0 : S[m]), ai = den > 0 ? (-S[m] * om2 * di) / den : 0;
+      // (The mean level, which nothing restores, stays the dimple's whatever the finger does.)
+      const live = om2 > 0 && den > 0;
+      const ar = live ? (S[m] * om2 * dr) / den : (om2 > 0 ? 0 : S[m]), ai = live ? (-S[m] * om2 * di) / den : 0;
       const pr = ex[2 * i] * ey[2 * j] - ex[2 * i + 1] * ey[2 * j + 1];
       const pi = ex[2 * i] * ey[2 * j + 1] + ex[2 * i + 1] * ey[2 * j];
       const hr = ar * pr - ai * pi, hi = ar * pi + ai * pr;
       this.hr[m] = hr; this.hi[m] = hi;
-      this.vr[m] = kv * hi; this.vi[m] = -kv * hr;
+      this.vr[m] = live ? fade * hr + kv * hi : 0; this.vi[m] = live ? fade * hi - kv * hr : 0;
     }
   }
 

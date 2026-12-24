@@ -2,6 +2,7 @@
 // their own: they show what is in `sim` and tell `act` what was asked for.
 
 import { PRESETS, PRESET_IDS } from '../physics/presets.js';
+import { SQUARES, regime } from '../physics/water.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,7 +14,7 @@ const sliderOf = (cm) => Math.log(cm / DEPTH_LOW) / Math.log(DEPTH_SPAN);
 export class Controls {
   /**
    * act: { preset(id), param(name, value), sign(±1), show(name, bool), count(n), rate(r),
-   *        medium(n), water(on), depth(cm), playPause(), step(), reset(), panel(open) }
+   *        medium(n), water(on), depth(cm), square(cm), playPause(), step(), reset(), panel(open) }
    */
   constructor(sim, act) {
     this.sim = sim;
@@ -42,6 +43,9 @@ export class Controls {
     $('water-on').addEventListener('change', (e) => act.water(e.target.checked));
     $('water-depth').addEventListener('input', (e) => act.depth(depthOf(Number(e.target.value))));
     for (const b of $('depths').querySelectorAll('button')) b.addEventListener('click', () => act.depth(Number(b.dataset.depth)));
+    $('water-square').max = SQUARES.length - 1;
+    $('water-square').addEventListener('input', (e) => act.square(SQUARES[Number(e.target.value)]));
+    for (const b of $('sizes').querySelectorAll('button')) b.addEventListener('click', () => act.square(Number(b.dataset.square)));
     $('show-map').addEventListener('change', (e) => act.show('map', e.target.value));
     $('show-gain').addEventListener('input', (e) => act.show('gain', Number(e.target.value)));
     $('show-count').addEventListener('input', (e) => act.count(Number(e.target.value)));
@@ -64,6 +68,11 @@ export class Controls {
   length(cm) {
     const mm = cm < 1, x = Number((mm ? 10 * cm : cm).toPrecision(2));
     return `${x.toLocaleString(this.lang)} ${this.t(mm ? 'unit.mm' : 'unit.cm')}`;
+  }
+
+  /** A speed on the water, cm/s, to three figures. */
+  pace(cms) {
+    return `${Number(cms.toPrecision(3)).toLocaleString(this.lang)} ${this.t('unit.cm/s')}`;
   }
 
   setLanguage(t, lang) {
@@ -121,6 +130,12 @@ export class Controls {
     $('water-depth').value = sliderOf(sim.water.depth);
     $('water-depth-out').textContent = this.length(sim.water.depth);
     for (const b of $('depths').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.depth) === sim.water.depth));
+    $('water-square').value = SQUARES.indexOf(sim.water.square);
+    $('water-square-out').textContent = this.length(sim.water.square);
+    for (const b of $('sizes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.square) === sim.water.square));
+    // What to look for on the water in this motion, and what kind of water this is.
+    $('water-hint').textContent = t(`whint.${sim.preset}`);
+    $('water-note').textContent = `${t(`note.water.${regime(sim.water.square, sim.water.depth)}`, { c: this.pace(sim.water.slowest) })} ${t('note.water.small')}`;
     $('show-map').value = sim.show.map;
     $('show-map').disabled = !sim.mapWorks;
     $('map-note').hidden = sim.mapWorks;

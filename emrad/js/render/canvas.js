@@ -45,7 +45,7 @@ export class Painter {
       this.charge(sim);
       if (sim.full) {
         if (sim.probeOn) this.probe(sim);
-        this.scaleBar(sim);
+        this.scaleBar(view, sim.scaleLabel);
       }
       if (sim.water.on) this.name(view, sim.water.names.light);
     });
@@ -79,20 +79,26 @@ export class Painter {
     ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
     ctx.fillStyle = this.c.finger; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = this.c.fingerEdge; ctx.stroke();
-    this.name(view, sim.water.names.water);
+    this.name(view, sim.water.names.water, sim.water.caption);
+    // Water has a size, which light has not: its scale is always shown.
+    this.scaleBar(view, sim.water.bar);
   }
 
-  /** What a pane shows, in a word or two, at its top left. */
-  name(view, text) {
-    const ctx = this.ctx;
-    ctx.font = '600 12.5px system-ui, sans-serif';
+  /** What a pane shows, in a word or two, at its top left; and under it, if given, a line more. */
+  name(view, text, more = '') {
+    const ctx = this.ctx, x = view.free.left + 14, y = view.head + 10;
+    const bold = '600 12.5px system-ui, sans-serif', plain = '11.5px system-ui, sans-serif';
     ctx.textAlign = 'start'; ctx.textBaseline = 'top';
-    const x = view.free.left + 14, y = view.head + 10, w = ctx.measureText(text).width;
-    ctx.fillStyle = this.c.fingerEdge; ctx.globalAlpha = 0.7;
-    ctx.fillRect(x - 6, y - 4, w + 12, 21);
+    ctx.font = plain;
+    const w2 = more ? ctx.measureText(more).width : 0;
+    ctx.font = bold;
+    const w = Math.max(ctx.measureText(text).width, w2);
+    ctx.fillStyle = this.c.fingerEdge; ctx.globalAlpha = 0.72;
+    ctx.fillRect(x - 6, y - 4, w + 12, more ? 37 : 21);
     ctx.globalAlpha = 1;
     ctx.fillStyle = this.c.ink;
     ctx.fillText(text, x, y);
+    if (more) { ctx.font = plain; ctx.fillStyle = this.c.note; ctx.fillText(more, x, y + 17); }
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -117,9 +123,9 @@ export class Painter {
     ctx.lineWidth = 1.6; ctx.strokeStyle = this.c.probe; ctx.stroke();
   }
 
-  /** One grid square's worth of length, with what it is in the reader's units. */
-  scaleBar(sim) {
-    const { view } = sim, ctx = this.ctx;
+  /** One grid square's worth of length in a pane, with what it is in the reader's units. */
+  scaleBar(view, label) {
+    const ctx = this.ctx;
     const x = view.barX, y = view.h - 22, len = view.scale;
     if (x + len > view.barX - 18 + (view.free.right - view.free.left) * 0.3) return;    // no room: a narrow screen
     ctx.beginPath();
@@ -128,7 +134,7 @@ export class Painter {
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     ctx.fillStyle = this.c.ink;
-    ctx.fillText(sim.scaleLabel, x + len / 2, y - 7);
+    ctx.fillText(label, x + len / 2, y - 7);
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
 

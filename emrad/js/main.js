@@ -9,6 +9,7 @@ import { View } from './render/view.js';
 import { Painter } from './render/canvas.js';
 import { FieldMap, MAP_MODES } from './render/glmap.js';
 import { PondMap } from './render/pondmap.js';
+import { SQUARES, slowestWave, waterSeconds } from './physics/water.js';
 import { Controls } from './ui/controls.js';
 import { PhysicsPanel } from './ui/readouts.js';
 import { Probe } from './ui/probe.js';
@@ -23,6 +24,7 @@ const KEPT = 'emrad';        // where the reader's choices of view and units are
 const PARTICLE = 'proton';   // who the charge is unless a motion or the address says otherwise
 const DEPTH = 0.5;           // the pond's depth, cm, unless the address says otherwise: a ripple tank's
 const DEPTH_MIN = 0.3, DEPTH_MAX = 30;
+const SQUARE = 2;            // and what one grid square is on the water, cm: a finger's size of scene
 
 const hist = new History(CAPACITY, STEP);
 const sim = {
@@ -64,7 +66,12 @@ const sim = {
 
   // The pond beside the field: a finger on water, going where the charge goes.  `square`
   // is what one grid square is on the water, in cm.
-  water: { on: false, depth: DEPTH, square: 2, view: new View(), beside: true, names: { light: '', water: '' } },
+  // `slowest` is the slowest wave on that water, cm/s, and `tau` the seconds of the water's
+  // time to one unit of the simulator's; the rest are words for the picture.
+  water: {
+    on: false, depth: DEPTH, square: SQUARE, view: new View(), beside: true,
+    slowest: 1, tau: 1, names: { light: '', water: '' }, caption: '', bar: '',
+  },
 };
 
 const canvas = document.getElementById('draw');
@@ -126,6 +133,7 @@ function readAddress() {
   if (q.get('water') === '1') sim.water.on = true;
   const depth = Number(q.get('depth'));
   if (q.has('depth') && depth >= DEPTH_MIN && depth <= DEPTH_MAX) sim.water.depth = depth;
+  if (SQUARES.includes(Number(q.get('square')))) sim.water.square = Number(q.get('square'));
   const n = Number(q.get('n'));
   if (q.has('n') && n >= 1 && n <= N_MAX) setMedium(n);
   else if (PRESETS[sim.preset].medium) setMedium(PRESETS[sim.preset].medium);
@@ -159,6 +167,7 @@ function writeAddress() {
     if (sim.water.on) {
       q.set('water', '1');
       if (sim.water.depth !== DEPTH) q.set('depth', String(sim.water.depth));
+      if (sim.water.square !== SQUARE) q.set('square', String(sim.water.square));
     }
     const usual = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, ...PRESETS[sim.preset].show };
     if (!sim.show.lines) q.set('lines', '0');
@@ -229,6 +238,9 @@ function exactness() {
  * it afresh if it is a new one, or if asked to.
  */
 function tendPond(afresh = false) {
+  const w = sim.water;
+  w.slowest = slowestWave(w.depth).c;
+  w.tau = waterSeconds(w.square, w.depth, sim.n);
   if (!sim.water.on || !sim.motion) return;
   if ((pond.fit(sim) || afresh) && pond.pond) pond.restart(sim);
 }
@@ -466,12 +478,14 @@ const act = {
     probe.clear();
     exactness();
     tendPond();                      // and the finger against the water's waves as the charge against light
+    waterWords();
     controls.refresh();
     physicsPanel.refresh();
     writeAddress();
   },
-  water(on) { sim.water.on = on; layout(); controls.refresh(); writeAddress(); },
-  depth(cm) { sim.water.depth = Math.min(DEPTH_MAX, Math.max(DEPTH_MIN, cm)); tendPond(); controls.refresh(); writeAddress(); },
+  water(on) { sim.water.on = on; layout(); waterWords(); controls.refresh(); physicsPanel.refresh(); writeAddress(); },
+  depth(cm) { sim.water.depth = Math.min(DEPTH_MAX, Math.max(DEPTH_MIN, cm)); tendPond(); waterWords(); controls.refresh(); writeAddress(); },
+  square(cm) { sim.water.square = cm; tendPond(); waterWords(); controls.refresh(); writeAddress(); },
   show(name, on) { sim.show[name] = on; controls.refresh(); writeAddress(); },
   count(n) { sim.show.count = n; controls.refresh(); writeAddress(); },
   rate(r) { sim.rate = r; controls.refresh(); writeAddress(); },
@@ -506,7 +520,17 @@ function speak(lang) {
   controls.setLanguage(t, lang);
   physicsPanel.setLanguage(t, lang);
   sim.scaleLabel = physicsPanel.scaleLabel();
-  sim.water.names = { light: t('pane.light'), water: t('pane.water') };
+  say = t;
+  waterWords();
+}
+
+/** The words on the picture of the pond: what makes the waves, how deep, how big. */
+let say = (key) => key;
+function waterWords() {
+  const w = sim.water, who = w.square <= 0.5 ? 'needle' : w.square >= 10 ? 'duck' : 'finger';
+  w.names = { light: say('pane.light'), water: say(`pane.water.${who}`) };
+  w.caption = say('water.caption', { depth: controls.length(w.depth), c: controls.pace(w.slowest) });
+  w.bar = controls.length(w.square);
 }
 const lang = pickLang();
 themeSwitch(document.getElementById('theme'), sim.theme, (theme) => { sim.theme = theme; });

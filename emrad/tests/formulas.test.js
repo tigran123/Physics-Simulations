@@ -49,3 +49,15 @@ test('ε₀ appears in the SI formulae and nowhere in the Gaussian ones', () => 
     assert.ok(!gauss.innerHTML.includes('<mi>ε</mi>'), preset);
   }
 });
+
+test('with the pond shown, the water\'s three formulae follow the field\'s', () => {
+  const dry = { innerHTML: '' }, wet = { innerHTML: '' };
+  showFormulae(dry, 'harmonic', 'si', t);
+  showFormulae(wet, 'harmonic', 'si', t, false, true);
+  wellFormed(wet.innerHTML);
+  assert.ok(wet.innerHTML.startsWith(dry.innerHTML), 'the field\'s formulae are as they were');
+  const more = wet.innerHTML.slice(dry.innerHTML.length);
+  assert.equal((more.match(/<math/g) || []).length, 3);
+  assert.ok(more.includes('<mi>tanh</mi>') && more.includes('<mroot>') && more.includes('<msqrt>'));
+  assert.ok(!more.includes('f.') && more.includes(STRINGS.en['unit.cm/s']));
+});

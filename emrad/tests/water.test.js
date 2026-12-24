@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FFT, FFT2 } from '../js/physics/fft.js';
-import { WATER, omega2, phaseSpeed, groupSpeed, decayRate, slowestWave, waterSeconds, propagator, Pond } from '../js/physics/water.js';
+import { WATER, SQUARES, omega2, phaseSpeed, groupSpeed, decayRate, slowestWave, waterSeconds, regime, propagator, Pond } from '../js/physics/water.js';
 
 const close = (a, b, rel, what) => assert.ok(Math.abs(a - b) <= rel * Math.abs(b), `${what}: ${a} against ${b}`);
 const { g, sigma, rho, nu } = WATER;
@@ -129,6 +129,18 @@ test('the two clocks: the finger is to the slowest wave as the charge is to ligh
   }
 });
 
+test('three kinds of water: one speed in the shallows, gravity\'s waves on a pond, ripples under a needle', () => {
+  assert.equal(regime(2, 0.5), 'same');         // a finger in a ripple tank: what the page opens on
+  assert.equal(regime(20, 0.5), 'same');
+  assert.equal(regime(2, 30), 'deep');
+  assert.equal(regime(20, 30), 'deep');
+  assert.equal(regime(0.2, 30), 'ripples');
+  assert.equal(regime(0.2, 0.5), 'ripples');    // five millimetres is deep, to a needle
+  for (const square of SQUARES) for (const depth of [0.3, 0.5, 2, 30]) {
+    assert.ok(['same', 'deep', 'ripples'].includes(regime(square, depth)), `${square} cm, ${depth} cm deep`);
+  }
+});
+
 // -------------------------------------------------------------- one oscillator
 
 test('an oscillator\'s matrix: two steps are one of twice the length, and it loses what damping takes', () => {
@@ -208,6 +220,29 @@ test('a finger in uniform motion: the steps keep the steady pattern, the better 
     assert.ok(errs[2] < 3e-3, `V = ${V}: misfit ${errs[2]}`);
     assert.ok(errs[1] < errs[0] / 2.8 && errs[2] < errs[1] / 3.4, `V = ${V}: second order, ${errs.map((e) => e.toExponential(2))}`);
   }
+});
+
+test('a wake that fades: what a pond is begun with', () => {
+  const nx = 256, ny = 64, dx = 0.1, V = 35, fade = 6;
+  const make = () => new Pond(nx, ny, dx, { depth: DEEP, patch: 0.25 });
+  const a = make(), b = make();
+  // No fading: the formula above.  A little: nearly the same water near the finger.
+  a.steady(12, 3.2, 12, 0); b.steady(12, 3.2, 12, 0, 1e-9);
+  assert.ok(misfit(a.heights(), b.heights().slice()) < 1e-6);
+  // Faster than the slowest wave, with fading: a wake, but none far astern, and none come round the box.
+  b.steady(20, 3.2, V, 0, fade);
+  const h = b.heights(), at = (x) => Math.abs(h[32 * nx + Math.round((20 + x) / dx)]);
+  let near = 0, far = 0;
+  for (let x = 1; x < 4; x += dx) near = Math.max(near, at(-x));
+  for (let x = 14; x < 19; x += dx) far = Math.max(far, at(-x));
+  assert.ok(near > 0.05 && far < 0.02 * near, `the wake close behind ${near}, far behind ${far}`);
+  // And it is a state of the true motion's kind: carried on by steps, the finger's push
+  // still growing at that rate would keep it; here the push is steady, and the water
+  // under the finger changes smoothly, without a splash.
+  const before = h.slice();
+  b.setStep(0.0005);
+  b.step(20, 3.2, 20 + V * 0.0005, 3.2);
+  assert.ok(misfit(b.heights(), before) < 0.05, 'one step on, the surface is nearly as it was');
 });
 
 test('Rayleigh\'s fishing line: faster than the slowest wave, ripples ahead and waves behind; slower, neither', () => {

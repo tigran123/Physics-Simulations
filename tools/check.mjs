@@ -119,6 +119,8 @@ for (const [query, waves] of [
   ['preset=atom&water=1&depth=2&view=full', null],             // a slow circle in a puddle: hardly a wave
   ['preset=circular&beta=0.9&water=1&follow=1&lang=ru&theme=dark', true],
   ['preset=cherenkov&water=1&depth=30&pond=cpu', true],        // the pond kept in JavaScript, as where the card cannot
+  ['preset=cherenkov&water=1&depth=30&square=0.2&view=full', true],             // a needle: ripples
+  ['preset=cherenkov&n=2.42&beta=0.99&water=1&depth=30&square=20', true],       // a duck: Kelvin's wake
 ]) {
   const page = await open(`/emrad/?${query}&panel=0`);
   try {
@@ -127,14 +129,17 @@ for (const [query, waves] of [
       const { sim, pond } = window.emrad, o = sim.hist.slotOf(sim.hist.n - 1) * 6, v = sim.water.view;
       const box = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
       return { t: sim.t, stats: pond.stats(), map: box('map'), pond: box('pond'), window: [innerWidth, innerHeight],
-        finger: [v.sx(sim.hist.buf[o]), v.sy(sim.hist.buf[o + 1]), v.w, v.h], test: window.emrad.selftest(), water: pond.selftest() };
+        finger: [v.sx(sim.hist.buf[o]), v.sy(sim.hist.buf[o + 1]), v.w, v.h], test: window.emrad.selftest(), water: pond.selftest(),
+        words: { hint: document.getElementById('water-hint').textContent, note: document.getElementById('water-note').textContent,
+          name: sim.water.names.water, caption: sim.water.caption, bar: sim.water.bar } };
     })()`);
     const area = (b) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
     const shared = area([Math.max(r.map[0], r.pond[0]), Math.max(r.map[1], r.pond[1]), Math.min(r.map[2], r.pond[2]), Math.min(r.map[3], r.pond[3])]);
     if (shared > 0 || Math.abs(area(r.map) + area(r.pond) - r.window[0] * r.window[1]) > 2) fail(`${query}: the panes do not share the window out: ${r.map} and ${r.pond}`);
     if (!r.stats.finite) fail(`${query}: the pond is not a number`);
     if (!(r.stats.least < -0.5 && r.stats.least > -4)) fail(`${query}: no dimple under the finger (lowest ${r.stats.least})`);
-    if (waves && !(r.stats.greatest > 0.03)) fail(`${query}: no waves on the pond (highest ${r.stats.greatest})`);
+    // (A shaken finger's waves stand some three hundredths of the dimple's depth high, more or less with the moment.)
+    if (waves && !(r.stats.greatest > 0.015)) fail(`${query}: no waves on the pond (highest ${r.stats.greatest})`);
     if (!(r.finger[0] > -60 && r.finger[0] < r.finger[2] + 60 && r.finger[1] > -60 && r.finger[1] < r.finger[3] + 60)) fail(`${query}: the finger is out of its pane, at ${r.finger}`);
     if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`${query}: with the pond on, the field's shader differs from the reference by ${r.test.worst}`);
     // The pond on the card against the pond in JavaScript, in depths of the dimple.
@@ -142,6 +147,7 @@ for (const [query, waves] of [
     if (query.includes('pond=cpu') && r.stats.engine !== 'cpu') fail(`${query}: the pond was to be kept in JavaScript and is not`);
     if (!(r.t > 0.2)) fail(`${query}: the clock is not running (t = ${r.t})`);
     for (const e of page.errors) fail(`${query}: ${e}`);
+    for (const [what, text] of Object.entries(r.words)) if (!text || /[{}]|\b(whint|note|pane|water)\./.test(text)) fail(`${query}: the pond's ${what} reads "${text}"`);
     // Where the pond is kept is the page's own choice: on the card if the card is quick
     // enough, which a software renderer is not.  The two are compared here either way.
     const kept = r.stats.engine === 'gpu' ? 'on the card' : 'in JavaScript';
