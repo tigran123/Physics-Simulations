@@ -1,6 +1,8 @@
-// The pond on the page: a finger on water, following the path of the charge.  The water
-// itself is physics/water.js; this keeps a pond of the right size under the pane it is
-// shown in, feeds it the finger's path, and paints its surface.
+// The pond on the page: a finger on water, following the path of the charge; or several
+// fingers, one to a charge.  A charge of the lead's sign has a finger that presses, one
+// of the other sign a finger that lifts.  The water itself is physics/water.js; this
+// keeps a pond of the right size under the pane it is shown in, feeds it the fingers'
+// paths, and paints its surface.  The box of water goes where the lead's finger goes.
 //
 // The pond is kept on the graphics card where the card is quick enough at it (pondgl.js),
 // which allows eight times the cells; otherwise, or when asked (?pond=cpu), in
@@ -51,7 +53,7 @@ export class PondMap {
     this.key = '';
     this.tau = 1;             // seconds of the water's time to one unit of the simulator's
     this.slowest = 0;         // the slowest wave on this water, cm/s
-    this.lx = 0; this.ly = 0; // where the finger was at the last sample, in the simulator's units
+    this.last = [[0, 0]];     // where each finger was at the last sample, in the simulator's units
     this.count = 0;
   }
 
@@ -111,11 +113,14 @@ export class PondMap {
     return true;
   }
 
-  /** The finger's place at sample j of the history, in cm. */
-  place(sim, j) {
-    const { hist } = sim, o = hist.slotOf(j) * 6, sq = sim.water.square;
-    return [hist.buf[o] * sq, hist.buf[o + 1] * sq];
+  /** The fingers' places at sample j of the histories, in cm: one for each charge, the lead's first. */
+  places(sim, j) {
+    const sq = sim.water.square;
+    return sim.charges.map(({ hist }) => { const o = hist.slotOf(j) * 6; return [hist.buf[o] * sq, hist.buf[o + 1] * sq]; });
   }
+
+  /** Whether charge i's finger presses (+1) or lifts (−1): as its sign is the lead's or not. */
+  push(sim, i) { return sim.charges[i].sign * sim.charges[0].sign; }
 
   /**
    * Moves the box, by whole cells, to where it should be for a finger at (fx, fy) cm:
@@ -152,43 +157,45 @@ export class PondMap {
    * out a splash, which the field beside it, having the whole past, does not have.
    */
   restart(sim, span = SPAN) {
-    const { hist } = sim, pond = this.pond, sq = sim.water.square;
+    const { hist, charges } = sim, pond = this.pond, sq = sim.water.square;
     const newest = hist.n - 1;
     let j = Math.max(0, newest - COARSE * Math.floor(Math.min(newest, span / hist.h) / COARSE));
-    let p = this.place(sim, j);
-    this.aim(sim, p[0], p[1], true);
-    const o = hist.slotOf(j) * 6, perSecond = sq / this.tau;
-    const vx = hist.buf[o + 2] * perSecond, vy = hist.buf[o + 3] * perSecond;
-    pond.steady(p[0], p[1], vx, vy, 0.5 / this.tau);
+    let p = this.places(sim, j);
+    this.aim(sim, p[0][0], p[0][1], true);
+    const perSecond = sq / this.tau;
+    pond.steady(charges.map((c, i) => {
+      const o = c.hist.slotOf(j) * 6;
+      return [p[i][0], p[i][1], c.hist.buf[o + 2] * perSecond, c.hist.buf[o + 3] * perSecond, this.push(sim, i)];
+    }), 0.5 / this.tau);
     pond.setStep(COARSE * this.dt);
     for (let done = 1; j + COARSE <= newest; j += COARSE, done++) {
-      const q = this.place(sim, j + COARSE);
-      pond.step(p[0], p[1], q[0], q[1]);
+      const q = this.places(sim, j + COARSE);
+      pond.step(p.map((a, i) => [a[0], a[1], q[i][0], q[i][1], this.push(sim, i)]));
       if (done % SELDOM === 0) pond.absorb(SELDOM * COARSE * this.dt);
       p = q;
       // A leap in the path (a motion begun again within this past): the water of before is no use.
-      if (this.aim(sim, p[0], p[1])) { this.aim(sim, p[0], p[1], true); pond.reset(p[0], p[1]); }
+      if (this.aim(sim, p[0][0], p[0][1])) { this.aim(sim, p[0][0], p[0][1], true); pond.reset(p.map((a, i) => [a[0], a[1], this.push(sim, i)])); }
     }
     pond.setStep(this.dt);
-    this.lx = p[0] / sq; this.ly = p[1] / sq;
+    this.last = p.map((a) => [a[0] / sq, a[1] / sq]);
     this.count = 0;
   }
 
-  /** The history has one more sample: the pond goes one step on, the finger with it. */
+  /** The histories have one more sample: the pond goes one step on, the fingers with it. */
   advance(sim) {
-    const { hist } = sim, sq = sim.water.square;
-    const o = hist.slotOf(hist.n - 1) * 6, x = hist.buf[o], y = hist.buf[o + 1];
-    // Half a grid square in one step is not a motion but a new beginning.
-    if (Math.hypot(x - this.lx, y - this.ly) > 0.5) { this.restart(sim); return; }
-    this.pond.step(this.lx * sq, this.ly * sq, x * sq, y * sq);
-    this.lx = x; this.ly = y;
+    const { charges } = sim, sq = sim.water.square, last = this.last;
+    const now = charges.map(({ hist }) => { const o = hist.slotOf(hist.n - 1) * 6; return [hist.buf[o], hist.buf[o + 1]]; });
+    // Half a grid square in one step is not a motion but a new beginning; so is another number of fingers.
+    if (now.length !== last.length || now.some((a, i) => Math.hypot(a[0] - last[i][0], a[1] - last[i][1]) > 0.5)) { this.restart(sim); return; }
+    this.pond.step(now.map((a, i) => [last[i][0] * sq, last[i][1] * sq, a[0] * sq, a[1] * sq, this.push(sim, i)]));
+    this.last = now;
     if (++this.count % EVERY === 0) this.pond.absorb(EVERY * this.dt);
   }
 
   /** Keeps the box under the camera: by whole cells while it glides, afresh when it cuts. */
   follow(sim) {
     const sq = sim.water.square;
-    if (this.aim(sim, this.lx * sq, this.ly * sq)) this.restart(sim, SPAN / 4);
+    if (this.aim(sim, this.last[0][0] * sq, this.last[0][1] * sq)) this.restart(sim, SPAN / 4);
   }
 
   /** For the check: the lowest and the highest of the surface, and how much of it is off the level. */
@@ -219,7 +226,8 @@ export class PondMap {
    * Runs one short script through a pond on the card and through one in JavaScript, of
    * the size and the water now in use, and compares the two surfaces: the greatest
    * difference, as a fraction of the dimple's depth.  The script has a finger in steady
-   * motion that then turns, the sponge three times, and a move of the box.
+   * motion that then turns, a second that lifts where the first presses and goes its own
+   * way, the sponge three times, and a move of the box.
    */
   selftest() {
     if (!this.programs || !this.programs.keeps) return { skipped: 'this browser\'s card cannot keep a pond' };
@@ -228,13 +236,14 @@ export class PondMap {
     const ponds = [new PondGL(this.gl, this.programs, nx, ny, dx, this.options), new Pond(nx, ny, dx, this.options)];
     const surfaces = ponds.map((p) => {
       const x = 0.5 * nx * dx, y = 0.5 * ny * dx, v = 0.6 * this.slowest;
+      const x2 = 0.4 * nx * dx, w = -0.4 * v;
       p.setStep(dt);
-      p.steady(x, y, v, 0);
-      let px = x, py = y;
+      p.steady([[x, y, v, 0, 1], [x2, 0.56 * ny * dx, 0, w, -1]]);
+      let px = x, py = y, py2 = 0.56 * ny * dx;
       for (let i = 1; i <= 24; i++) {
-        const a = 0.08 * i, qx = px + v * dt * Math.cos(a), qy = py + v * dt * Math.sin(a);
-        p.step(px, py, qx, qy);
-        px = qx; py = qy;
+        const a = 0.08 * i, qx = px + v * dt * Math.cos(a), qy = py + v * dt * Math.sin(a), qy2 = py2 + w * dt;
+        p.step([[px, py, qx, qy, 1], [x2, py2, x2, qy2, -1]]);
+        px = qx; py = qy; py2 = qy2;
         if (i % 8 === 0) p.absorb(8 * dt);
         if (i === 12) p.shift(3, -2);
       }

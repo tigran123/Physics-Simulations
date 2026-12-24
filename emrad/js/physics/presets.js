@@ -55,7 +55,9 @@ export const PRESETS = {
   random:   { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.7 } } },
 
   // Several charges.  A slider marked `remake` changes how many there are, and the scene
-  // is made anew when it moves; `digits` is how its number is written.  (A slider's name
+  // is made anew when it moves; `digits` is how its number is written.  `alt` is a switch
+  // (a `flag`, as the atom's is): the charges of a row or a ring all of one sign, or plus
+  // and minus by turns.  (A slider's name
   // is its name in the address too, where `count` is taken: it is the number of lines.)
   dipole:   { params: {} },
   hertz:    { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.4 },
@@ -70,13 +72,15 @@ export const PRESETS = {
                         beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.3 },
                         amp:  { min: 0.05, max: 1, step: 0.01, def: 0.1 },
                         sep:  { min: 0.5, max: 6, step: 0.05, def: 2.1 },
-                        phase: { min: -180, max: 180, step: 5, def: 0, digits: 0 } },
+                        phase: { min: -180, max: 180, step: 5, def: 0, digits: 0 },
+                        alt:  { min: 0, max: 1, step: 1, def: 0, flag: true, remake: true, digits: 0 } },
               show: { map: 's' } },
   // (No faster than 0.8 c: beyond that the charges' fronts are thinner than the grid the
   // lines of several are followed through can show, and the lines go wrong.)
   ring:     { params: { charges: { min: 1, max: 4, step: 1, def: 2, remake: true, digits: 0 },
                         beta: { min: 0.02, max: 0.8, step: 0.01, def: 0.5 },
-                        radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },
+                        radius: { min: 0.2, max: 3, step: 0.05, def: 1 },
+                        alt:  { min: 0, max: 1, step: 1, def: 0, flag: true, remake: true, digits: 0 } } },
 };
 
 export const PRESET_IDS = ['free', 'uniform', 'kink', 'bump', 'harmonic', 'circular', 'atom', 'hyperbolic', 'random', 'cherenkov'];
@@ -130,12 +134,12 @@ export function makeMotion(id, p = defaults(id)) {
     // A plus and a minus that part from one point, stop, come back and meet.
     case 'pair':
       return new Scene([{ motion: new Shuttle(1) }, { motion: new Shuttle(-1), sign: -1 }], { axis: [0, 0, 1, 0] });
-    // Like charges in a row along y, swinging along the row, each a phase step behind the
-    // one below it: an aerial of several elements.  Along the row, because that is the way
+    // Charges in a row along y, alike or plus and minus by turns, swinging along the row,
+    // each a phase step behind the one below it: an aerial of several elements.  Along the row, because that is the way
     // such a charge does not radiate: what the row sends goes out to the sides, where
     // there is something to see.
     case 'sources':
-      return new Scene(Array.from({ length: p.charges }, () => ({ motion: new Harmonic() })), {
+      return new Scene(Array.from({ length: p.charges }, (x, i) => ({ motion: new Harmonic(), sign: p.alt && i % 2 ? -1 : 1 })), {
         axis: [0, 0, 0, 1],
         layout(parts, q) {
           const n = parts.length, lead = parts[0].motion;
@@ -145,9 +149,9 @@ export function makeMotion(id, p = defaults(id)) {
           });
         },
       });
-    // Like charges evenly round one circle.
+    // Charges evenly round one circle, alike or plus and minus by turns.
     case 'ring':
-      return new Scene(Array.from({ length: p.charges }, () => ({ motion: new Circular() })), {
+      return new Scene(Array.from({ length: p.charges }, (x, i) => ({ motion: new Circular(), sign: p.alt && i % 2 ? -1 : 1 })), {
         layout(parts) {
           const n = parts.length, lead = parts[0].motion;
           parts.forEach(({ motion }, i) => { if (i) motion.theta = lead.theta + (TWO_PI * i) / n; });

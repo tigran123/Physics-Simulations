@@ -372,3 +372,46 @@ test('moving the box by whole cells moves nothing in the water', () => {
   for (let m = 0; m < next.length; m++) jump = Math.max(jump, Math.abs(next[m] - after[m]));
   assert.ok(jump < 0.3, `one step later the surface has changed by ${jump}`);
 });
+
+test('several fingers: the water is the sum of the waters each would make alone', () => {
+  const nx = 64, ny = 32, dx = 0.25, dt = 0.004, make = () => { const p = new Pond(nx, ny, dx, { depth: 3 }); p.setStep(dt); return p; };
+  // one finger pressing and going one way, another lifting and going another, each from a steady start
+  const a = [5, 3, 6, 2], b = [10, 5, -3, -5];                 // x, y, vx, vy, in cm and cm/s
+  const at = (f, i) => [f[0] + f[2] * dt * i, f[1] + f[3] * dt * i];
+  const one = make(), other = make(), both = make();
+  one.steady(a[0], a[1], a[2], a[3]);
+  other.steady([[b[0], b[1], b[2], b[3], -1]]);
+  both.steady([[...a, 1], [...b, -1]]);
+  for (let i = 0; i < 80; i++) {
+    const [ax0, ay0] = at(a, i), [ax1, ay1] = at(a, i + 1), [bx0, by0] = at(b, i), [bx1, by1] = at(b, i + 1);
+    one.step(ax0, ay0, ax1, ay1);
+    other.step([[bx0, by0, bx1, by1, -1]]);
+    both.step([[ax0, ay0, ax1, ay1, 1], [bx0, by0, bx1, by1, -1]]);
+    if (i % 16 === 15) for (const p of [one, other, both]) p.absorb(16 * dt);
+  }
+  const h1 = one.heights().slice(), h2 = other.heights().slice(), h = both.heights();
+  let worst = 0, size = 0;
+  for (let m = 0; m < h.length; m++) { worst = Math.max(worst, Math.abs(h[m] - h1[m] - h2[m])); size = Math.max(size, Math.abs(h[m])); }
+  assert.ok(size > 0.5, 'there is something on the water');
+  assert.ok(worst < 1e-12, `the sum is out by ${worst}`);
+  // A finger that lifts makes the water of one that presses, upside down.
+  const up = make(), down = make();
+  up.reset([[7, 4, -1]]); down.reset(7, 4);
+  for (let i = 0; i < 40; i++) { up.step([[7 + 0.02 * i, 4, 7.02 + 0.02 * i, 4, -1]]); down.step(7 + 0.02 * i, 4, 7.02 + 0.02 * i, 4); }
+  const hu = up.heights().slice(), hd = down.heights();
+  for (let m = 0; m < hu.length; m++) assert.ok(Math.abs(hu[m] + hd[m]) < 1e-12);
+});
+
+test('a finger that presses and one that lifts, in one place: still water, however they move together', () => {
+  const p = new Pond(64, 32, 0.25, { depth: 3 });
+  p.setStep(0.004);
+  p.reset([[7, 4, 1], [7, 4, -1]]);
+  for (let i = 0; i < 60; i++) p.step([[7 + 0.03 * i, 4, 7.03 + 0.03 * i, 4, 1], [7 + 0.03 * i, 4, 7.03 + 0.03 * i, 4, -1]]);
+  let worst = 0;
+  for (const v of p.heights()) worst = Math.max(worst, Math.abs(v));
+  assert.ok(worst < 1e-12, `the water is off the level by ${worst}`);
+  // and apart, they are a dimple and a mound: the level between them, by symmetry, is nothing
+  p.reset([[6, 4, 1], [10, 4, -1]]);
+  const h = p.heights(), mid = 16 * 64 + 32;                    // the point (8, 4)
+  assert.ok(Math.abs(h[mid]) < 1e-12 && h[16 * 64 + 24] < -0.9 && h[16 * 64 + 40] > 0.9, `${h[16 * 64 + 24]}, ${h[mid]}, ${h[16 * 64 + 40]}`);
+});

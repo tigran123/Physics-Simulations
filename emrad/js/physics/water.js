@@ -120,6 +120,14 @@ export function propagator(om2, gamma, dt) {
  *     η″ + 2γ η′ + ω² (η − S e^(−ik·r_finger)) = 0 :
  *
  * each component swings about the dimple the finger would hold where it now is.
+ *
+ * There may be several fingers.  The water's equations are linear, as the field's are:
+ * each component swings about the sum of what the fingers would each hold, and the
+ * surface is the sum of the surfaces each would make alone.  A finger may also lift
+ * where another presses: its `push` is −1 and its dimple a mound.  (No finger can do
+ * that to water; a patch of suction can, and it is the nearest water comes to a charge
+ * of the other sign.)  reset, steady and step take one pressing finger as numbers, as
+ * below, or a list of fingers, each a list of the same numbers with its push after them.
  */
 export class Pond {
   /**
@@ -141,6 +149,7 @@ export class Pond {
     this.hr = new Float64Array(n); this.hi = new Float64Array(n);       // η
     this.vr = new Float64Array(n); this.vi = new Float64Array(n);       // η′
     this.tr = new Float64Array(n); this.ti = new Float64Array(n);       // room to transform in
+    this.rr = new Float64Array(n); this.ri = new Float64Array(n);       // where each component would rest, for a step
 
     // Wavenumbers, each way: 0, 1, …, n/2 − 1, −n/2, …, −1 times 2π/L.
     this.mx = new Int32Array(nx); this.my = new Int32Array(ny);
@@ -215,17 +224,28 @@ export class Pond {
     }
   }
 
-  /** Still water with the finger resting at (x, y). */
-  reset(x, y) {
+  /**
+   * Adds to (ar, ai), for every component, `push` times S e^(−ik·u): the dimple of a
+   * finger at (x, y).
+   */
+  dimple(x, y, push, ar, ai) {
     const { nx, ny, ex, ey, S } = this;
     this.phases(x, y);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const m = j * nx + i;
-      const pr = ex[2 * i] * ey[2 * j] - ex[2 * i + 1] * ey[2 * j + 1];
-      const pi = ex[2 * i] * ey[2 * j + 1] + ex[2 * i + 1] * ey[2 * j];
-      this.hr[m] = S[m] * pr; this.hi[m] = S[m] * pi;
-      this.vr[m] = 0; this.vi[m] = 0;
+    for (let j = 0; j < ny; j++) {
+      const cy = ey[2 * j], sy = ey[2 * j + 1];
+      for (let i = 0; i < nx; i++) {
+        const m = j * nx + i, w = push * S[m];
+        ar[m] += w * (ex[2 * i] * cy - ex[2 * i + 1] * sy);
+        ai[m] += w * (ex[2 * i] * sy + ex[2 * i + 1] * cy);
+      }
     }
+  }
+
+  /** Still water with the finger resting at (x, y); or with the fingers [[x, y, push], ...]. */
+  reset(x, y) {
+    const fingers = typeof x === 'number' ? [[x, y, 1]] : x;
+    this.hr.fill(0); this.hi.fill(0); this.vr.fill(0); this.vi.fill(0);
+    for (const [fx, fy, push = 1] of fingers) this.dimple(fx, fy, push, this.hr, this.hi);
   }
 
   /**
@@ -242,8 +262,22 @@ export class Pond {
    * What such a finger did a time t ago counts for e^(−fade·t) of what it does now, so its
    * wake fades out behind it, the older the fainter, and never reaches round the box:
    * a wake to begin a pond with, that the true motion then draws out to its full length.
+   *
+   * Or steady([[x, y, vx, vy, push], ...], fade): the same for several fingers, summed.
    */
   steady(x, y, vx, vy, fade = 0) {
+    if (typeof x !== 'number') {
+      const fingers = x, f = y ?? 0;
+      this.hr.fill(0); this.hi.fill(0); this.vr.fill(0); this.vi.fill(0);
+      for (const [fx, fy, fvx, fvy, push = 1] of fingers) this.moving(fx, fy, fvx, fvy, f, push);
+      return;
+    }
+    this.hr.fill(0); this.hi.fill(0); this.vr.fill(0); this.vi.fill(0);
+    this.moving(x, y, vx, vy, fade, 1);
+  }
+
+  /** Adds the water of one finger in steady motion, `push` times over. */
+  moving(x, y, vx, vy, fade, push) {
     const { nx, ny, ex, ey, S } = this;
     this.phases(x, y);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -257,9 +291,9 @@ export class Pond {
       const ar = live ? (S[m] * om2 * dr) / den : (om2 > 0 ? 0 : S[m]), ai = live ? (-S[m] * om2 * di) / den : 0;
       const pr = ex[2 * i] * ey[2 * j] - ex[2 * i + 1] * ey[2 * j + 1];
       const pi = ex[2 * i] * ey[2 * j + 1] + ex[2 * i + 1] * ey[2 * j];
-      const hr = ar * pr - ai * pi, hi = ar * pi + ai * pr;
-      this.hr[m] = hr; this.hi[m] = hi;
-      this.vr[m] = live ? fade * hr + kv * hi : 0; this.vi[m] = live ? fade * hi - kv * hr : 0;
+      const hr = push * (ar * pr - ai * pi), hi = push * (ar * pi + ai * pr);
+      this.hr[m] += hr; this.hi[m] += hi;
+      if (live) { this.vr[m] += fade * hr + kv * hi; this.vi[m] += fade * hi - kv * hr; }
     }
   }
 
@@ -268,25 +302,18 @@ export class Pond {
    * The oscillators are carried over the step exactly; the finger is taken to stand,
    * for the step, at the middle of its way, which leaves an error of the second order
    * in how far it goes against the wavelength.  With no finger (step() with nothing)
-   * the water is left to itself.
+   * the water is left to itself.  Or step([[x0, y0, x1, y1, push], ...]) for several.
    */
   step(x0, y0, x1, y1) {
-    const { nx, ny, ex, ey, S, P, hr, hi, vr, vi } = this;
-    const free = x0 === undefined;
-    if (!free) this.phases(0.5 * (x0 + x1), 0.5 * (y0 + y1));
-    for (let j = 0; j < ny; j++) {
-      const cy = ey[2 * j], sy = ey[2 * j + 1];
-      for (let i = 0; i < nx; i++) {
-        const m = j * nx + i, o = 4 * m;
-        let tr = 0, ti = 0;                    // where this component would rest
-        if (!free) {
-          tr = S[m] * (ex[2 * i] * cy - ex[2 * i + 1] * sy);
-          ti = S[m] * (ex[2 * i] * sy + ex[2 * i + 1] * cy);
-        }
-        const ar = hr[m] - tr, ai = hi[m] - ti, br = vr[m], bi = vi[m];
-        hr[m] = tr + P[o] * ar + P[o + 1] * br; hi[m] = ti + P[o] * ai + P[o + 1] * bi;
-        vr[m] = P[o + 2] * ar + P[o + 3] * br; vi[m] = P[o + 2] * ai + P[o + 3] * bi;
-      }
+    const fingers = x0 === undefined ? [] : typeof x0 === 'number' ? [[x0, y0, x1, y1, 1]] : x0;
+    const { P, hr, hi, vr, vi, rr, ri } = this, n = this.nx * this.ny;
+    rr.fill(0); ri.fill(0);                     // where each component would rest: the fingers' dimples, summed
+    for (const [ax, ay, bx, by, push = 1] of fingers) this.dimple(0.5 * (ax + bx), 0.5 * (ay + by), push, rr, ri);
+    for (let m = 0, o = 0; m < n; m++, o += 4) {
+      const tr = rr[m], ti = ri[m];
+      const ar = hr[m] - tr, ai = hi[m] - ti, br = vr[m], bi = vi[m];
+      hr[m] = tr + P[o] * ar + P[o + 1] * br; hi[m] = ti + P[o] * ai + P[o + 1] * bi;
+      vr[m] = P[o + 2] * ar + P[o + 3] * br; vi[m] = P[o + 2] * ai + P[o + 3] * bi;
     }
   }
 

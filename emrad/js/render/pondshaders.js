@@ -25,20 +25,26 @@ vec2 turn(vec2 z, vec2 c) { return vec2(z.x * c.x - z.y * c.y, z.x * c.y + z.y *
 `;
 
 /**
- * One step: Pond.step().  Each component swings about the dimple the finger would hold
- * at its mid-step place, S e^(−ik·u), and is carried over the step by its own matrix.
+ * One step: Pond.step().  Each component swings about the dimple the fingers would hold
+ * at their mid-step places, the sum of ± S e^(−ik·u) over them, and is carried over the
+ * step by its own matrix.  There are never more than four fingers: one to a charge.
  */
 export const STEP = HEAD + `
 uniform sampler2D uState;
 uniform sampler2D uP;         // the matrix of each component for this step: p11, p12, p21, p22
 uniform sampler2D uS;         // the dimple's components
-uniform sampler2D uLine;      // e^(−i kx ux) for each column, e^(−i ky uy) for each row: the finger's place
-uniform bool uFree;           // no finger: the water left to itself
+uniform sampler2D uLine;      // each finger's place, two rows a finger: e^(−i kx ux) for each column, then e^(−i ky uy) for each row
+uniform int uFingers;         // how many; none: the water left to itself
+uniform float uPush[4];       // +1 for a finger that presses, −1 for one that lifts
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 s = texelFetch(uState, p, 0), P = texelFetch(uP, p, 0);
   vec2 rest = vec2(0.0);
-  if (!uFree) rest = texelFetch(uS, p, 0).r * turn(texelFetch(uLine, ivec2(p.x, 0), 0).xy, texelFetch(uLine, ivec2(p.y, 1), 0).xy);
+  for (int f = 0; f < 4; f++) {
+    if (f >= uFingers) break;
+    rest += uPush[f] * turn(texelFetch(uLine, ivec2(p.x, 2 * f), 0).xy, texelFetch(uLine, ivec2(p.y, 2 * f + 1), 0).xy);
+  }
+  rest *= texelFetch(uS, p, 0).r;
   vec2 h = s.xy - rest, v = s.zw;
   o = vec4(rest + P.x * h + P.y * v, P.z * h + P.w * v);
 }`;

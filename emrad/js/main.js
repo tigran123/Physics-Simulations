@@ -302,6 +302,7 @@ function start() {
   sim.charges = pool.slice(0, sim.motion.parts.length);
   sim.hists = sim.charges.map((c) => c.hist);
   sim.lineMode = sim.charges.length === 1 ? 'own' : sim.motion.axis && map.ok ? 'flux' : 'traced';
+  waterWords();                // one charge or several: the panes are named accordingly
   signs();
   if (sim.motion.turn) sim.motion.dir = sim.dir;
   sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);
@@ -707,7 +708,8 @@ function speak(lang) {
 let say = (key) => key;
 function waterWords() {
   const w = sim.water, who = w.square <= 0.5 ? 'needle' : w.square >= 10 ? 'duck' : 'finger';
-  w.names = { light: say('pane.light'), water: say(`pane.water.${who}`) };
+  const many = sim.charges.length > 1 ? '.many' : '';
+  w.names = { light: say(`pane.light${many}`), water: say(`pane.water.${who}${many}`) };
   w.caption = say('water.caption', { depth: controls.length(w.depth), c: controls.pace(w.slowest) });
   w.bar = controls.length(w.square);
 }

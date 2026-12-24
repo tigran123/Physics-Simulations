@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STRINGS as SIM } from '../js/strings.js';
 import { STRINGS as HOME } from '../../strings.js';
-import { PRESETS, PRESET_IDS, ALL_IDS } from '../js/physics/presets.js';
+import { PRESETS, ALL_IDS } from '../js/physics/presets.js';
 import { ROWS, PROBE_ROWS } from '../js/ui/readouts.js';
 import { roundUp125 } from '../js/ui/probe.js';
 
@@ -71,7 +71,7 @@ test('every colour map says what it shows', () => {
 });
 
 test('every motion says what to look for on the water, and every kind of water says what it is', () => {
-  for (const id of PRESET_IDS) assert.ok(`whint.${id}` in SIM.en, `whint.${id}`);
+  for (const id of ALL_IDS) assert.ok(`whint.${id}` in SIM.en, `whint.${id}`);
   for (const kind of ['same', 'deep', 'ripples', 'small']) assert.ok(`note.water.${kind}` in SIM.en, kind);
   for (const who of ['needle', 'finger', 'duck']) assert.ok(`pane.water.${who}` in SIM.en && `size.${who}` in SIM.en, who);
   for (const lang of ['en', 'ru']) for (const kind of ['same', 'deep', 'ripples']) assert.ok(SIM[lang][`note.water.${kind}`].includes('{c}'), `${lang}, ${kind}: the speed is named`);

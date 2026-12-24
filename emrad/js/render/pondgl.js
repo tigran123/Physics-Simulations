@@ -11,7 +11,7 @@ import { STEP, SHIFT, FFT, SPONGE, SHOW } from './pondshaders.js';
 
 const SHOW_UNIFORMS = ['uN', 'uSurface', 'uOrigin', 'uCell', 'uGain', 'uSlope', 'uBack', 'uCrest', 'uTrough', 'uLight', 'uRelief'];
 const PROGRAMS = {
-  step: [STEP, ['uN', 'uState', 'uP', 'uS', 'uLine', 'uFree']],
+  step: [STEP, ['uN', 'uState', 'uP', 'uS', 'uLine', 'uFingers', 'uPush']],
   shift: [SHIFT, ['uN', 'uState', 'uLine']],
   fft: [FFT, ['uN', 'uSrc', 'uLine', 'uAxis', 'uHalf', 'uStride', 'uBits', 'uFirst', 'uSign', 'uScale']],
   sponge: [SPONGE, ['uN', 'uSrc', 'uLine']],
@@ -142,7 +142,9 @@ export class PondGL {
     // The textures of two rows: a number, or a complex one, for every column and for every row.
     this.long = Math.max(nx, ny);
     this.lineData = new Float32Array(4 * 2 * this.long);
-    this.line = floatTexture(gl, this.long, 2, null);                  // rewritten for every step and every shift
+    this.line = floatTexture(gl, this.long, 2, null);                  // rewritten for every shift
+    this.places = floatTexture(gl, this.long, 8, null);                // and for every step: two rows a finger, four fingers
+    this.push = new Float32Array(4);
     const turns = (count) => Float64Array.from({ length: count }, (_, i) => (i % 2 ? Math.sin : Math.cos)((2 * Math.PI * (i >> 1)) / count));
     this.roots = this.lineTexture(turns(nx), turns(ny), 2);            // e^(2πi j/n), for the transform
     this.sponges = new Map();                 // what the sponge leaves, by time step
@@ -154,14 +156,14 @@ export class PondGL {
   set oy(v) { this.ref.oy = v; }
   at(i, j) { return this.ref.at(i, j); }
 
-  /** Fills the two rows of a line texture: `per` numbers to an element (1 or 2), from x and y. */
-  fill(target, x, y, per) {
+  /** Fills two rows of a line texture, `row` and the next: `per` numbers to an element (1 or 2), from x and y. */
+  fill(target, x, y, per, row = 0) {
     const gl = this.gl, d = this.lineData, L = this.long;
     d.fill(0);
     for (let i = 0; i < x.length / per; i++) { d[4 * i] = x[per * i]; if (per === 2) d[4 * i + 1] = x[2 * i + 1]; }
     for (let j = 0; j < y.length / per; j++) { d[4 * (L + j)] = y[per * j]; if (per === 2) d[4 * (L + j) + 1] = y[2 * j + 1]; }
     gl.bindTexture(gl.TEXTURE_2D, target);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, L, 2, gl.RGBA, gl.FLOAT, d);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, L, 2, gl.RGBA, gl.FLOAT, d);
   }
   lineTexture(x, y, per) {
     const t = floatTexture(this.gl, this.long, 2, null);
@@ -172,7 +174,7 @@ export class PondGL {
   /** Frees what the card holds for this pond. */
   dispose() {
     const gl = this.gl;
-    for (const t of [...this.tex, this.S, this.line, this.roots, ...this.tables.values(), ...this.sponges.values()]) gl.deleteTexture(t);
+    for (const t of [...this.tex, this.S, this.line, this.places, this.roots, ...this.tables.values(), ...this.sponges.values()]) gl.deleteTexture(t);
     for (const f of this.fbo) gl.deleteFramebuffer(f);
   }
 
@@ -201,8 +203,8 @@ export class PondGL {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.nx, this.ny, gl.RGBA, gl.FLOAT, b);
   }
 
-  reset(x, y) { this.ref.reset(x, y); this.upload(); }
-  steady(x, y, vx, vy, fade) { this.ref.steady(x, y, vx, vy, fade); this.upload(); }
+  reset(...fingers) { this.ref.reset(...fingers); this.upload(); }
+  steady(...fingers) { this.ref.steady(...fingers); this.upload(); }
 
   setStep(dt) {
     this.dt = dt;
@@ -216,12 +218,17 @@ export class PondGL {
   }
 
   step(x0, y0, x1, y1) {
-    const free = x0 === undefined, to = (this.state + 1) % 3, ref = this.ref;
-    if (!free) {
-      ref.phases(0.5 * (x0 + x1), 0.5 * (y0 + y1));
-      this.fill(this.line, ref.ex, ref.ey, 2);
-    }
-    this.pass('step', to, { uState: this.tex[this.state], uP: this.P, uS: this.S, uLine: this.line }, (gl, u) => gl.uniform1i(u.uFree, free ? 1 : 0));
+    const fingers = x0 === undefined ? [] : typeof x0 === 'number' ? [[x0, y0, x1, y1, 1]] : x0;
+    const to = (this.state + 1) % 3, ref = this.ref;
+    fingers.forEach(([ax, ay, bx, by, push = 1], f) => {
+      ref.phases(0.5 * (ax + bx), 0.5 * (ay + by));
+      this.fill(this.places, ref.ex, ref.ey, 2, 2 * f);
+      this.push[f] = push;
+    });
+    this.pass('step', to, { uState: this.tex[this.state], uP: this.P, uS: this.S, uLine: this.places }, (gl, u) => {
+      gl.uniform1i(u.uFingers, fingers.length);
+      gl.uniform1fv(u.uPush, this.push);
+    });
     this.state = to;
   }
 

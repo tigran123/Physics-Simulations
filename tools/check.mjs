@@ -41,6 +41,8 @@ const CASES = [
   ['preset=sources', true],
   ['preset=sources&charges=4&phase=60&sign=-1&lang=ru', true],
   ['preset=ring&charges=4&map=b&arrows=1&fronts=1', true],
+  ['preset=ring&charges=4&alt=1', true],                      // plus and minus by turns: a turning quadrupole
+  ['preset=sources&charges=4&alt=1&phase=30', true],
   ['preset=sources&charges=3&beta=0.5&n=1.5', true],            // in glass, below its light speed
   // Three charges faster than light in glass: the history integral, summed.  On the
   // software renderer its first frames take over a second each, until the map has made
@@ -228,6 +230,11 @@ for (const [lang, dpr] of [['en', 1], ['ru', 2]]) {
     await until(page, `location.search.includes('charges=4')`);
     const four = await page.eval(state);
     if (four.charges !== 4 || four.each !== 12 || four.mode !== 'flux' || !four.address.includes('charges=4') || !(four.heads > 60)) fail(`${what}: four sources: ${JSON.stringify({ ...four, about: undefined })}`);
+    // plus and minus by turns, by the switch
+    await page.eval(`document.getElementById('param-alt').click()`);
+    await until(page, `location.search.includes('alt=1')`);
+    const signs = await page.eval(`window.emrad.sim.charges.map((c) => c.sign).join()`);
+    if (signs !== '1,-1,1,-1') fail(`${what}: with the signs alternated they are ${signs}`);
     await page.eval(`document.getElementById('reset').click()`);
     await until(page, `!location.search.includes('charges=4')`);
     const again = await page.eval(state);
@@ -336,7 +343,9 @@ for (const [lang, dpr] of [['en', 1], ['ru', 2]]) {
 
 // The pond beside the field: two panes that share the window, water that has the
 // finger's dimple in it and waves besides, and a charge that can be pulled in either.
-for (const [query, waves] of [
+// With several charges, a finger for each: one that presses for a charge of the lead's
+// sign, one that lifts, and leaves a mound, for a charge of the other (`mound` below).
+for (const [query, waves, mound] of [
   ['preset=harmonic&water=1', true],
   ['preset=cherenkov&water=1&depth=30', true],                 // faster than the slowest wave, in a deep pond
   ['preset=uniform&beta=0.9&water=1&rate=4&follow=0', null],   // the camera cuts ahead, and the pond with it
@@ -345,6 +354,13 @@ for (const [query, waves] of [
   ['preset=cherenkov&water=1&depth=30&pond=cpu', true],        // the pond kept in JavaScript, as where the card cannot
   ['preset=cherenkov&water=1&depth=30&square=0.2&view=full', true],             // a needle: ripples
   ['preset=cherenkov&n=2.42&beta=0.99&water=1&depth=30&square=20', true],       // a duck: Kelvin's wake
+  // A dimple and a mound, swinging; with a gap between their middles, for with none they
+  // pass through each other twice a swing and the water there is, for that moment, level.
+  ['preset=hertz&gap=1.5&water=1', true, true],
+  ['preset=sources&charges=4&water=1&depth=30', true, false],                   // four fingers that press
+  ['preset=sources&charges=4&alt=1&water=1&lang=ru', true, true],
+  ['preset=ring&charges=3&alt=1&water=1&depth=30&pond=cpu', null, true],
+  ['preset=dipole&water=1&square=20', null, true],                              // two ducks, at rest
 ]) {
   const page = await open(`/emrad/?${query}&panel=0`);
   try {
@@ -352,7 +368,7 @@ for (const [query, waves] of [
     const r = await page.eval(`(() => {
       const { sim, pond } = window.emrad, o = sim.hist.slotOf(sim.hist.n - 1) * 6, v = sim.water.view;
       const box = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-      return { t: sim.t, stats: pond.stats(), map: box('map'), pond: box('pond'), window: [innerWidth, innerHeight],
+      return { t: sim.t, stats: pond.stats(), map: box('map'), pond: box('pond'), window: [innerWidth, innerHeight], charges: sim.charges.length, fingers: pond.last.length,
         finger: [v.sx(sim.hist.buf[o]), v.sy(sim.hist.buf[o + 1]), v.w, v.h], test: window.emrad.selftest(), water: pond.selftest(),
         words: { hint: document.getElementById('water-hint').textContent, note: document.getElementById('water-note').textContent,
           name: sim.water.names.water, caption: sim.water.caption, bar: sim.water.bar } };
@@ -362,6 +378,13 @@ for (const [query, waves] of [
     if (shared > 0 || Math.abs(area(r.map) + area(r.pond) - r.window[0] * r.window[1]) > 2) fail(`${query}: the panes do not share the window out: ${r.map} and ${r.pond}`);
     if (!r.stats.finite) fail(`${query}: the pond is not a number`);
     if (!(r.stats.least < -0.5 && r.stats.least > -4)) fail(`${query}: no dimple under the finger (lowest ${r.stats.least})`);
+    if (r.fingers !== r.charges) fail(`${query}: ${r.fingers} finger(s) for ${r.charges} charge(s)`);
+    // The pane says "fingers" where there are several ("A finger on water" / "Fingers on water"; «Палец…» / «Пальцы…»).
+    const several = /^(A |An )?\S+(s|ы|и) /.test(r.words.name) && !/^(A|An) /.test(r.words.name);
+    if (several !== (r.charges > 1)) fail(`${query}: with ${r.charges} charge(s) the water's pane is named "${r.words.name}"`);
+    // A finger that lifts leaves a mound as high as a dimple is deep; where every finger presses there is none.
+    if (mound === true && !(r.stats.greatest > 0.5 && r.stats.greatest < 4)) fail(`${query}: no mound under the finger that lifts (highest ${r.stats.greatest})`);
+    if (mound === false && !(r.stats.greatest < 0.5)) fail(`${query}: a mound where every finger presses (highest ${r.stats.greatest})`);
     // (A shaken finger's waves stand some three hundredths of the dimple's depth high, more or less with the moment.)
     if (waves && !(r.stats.greatest > 0.015)) fail(`${query}: no waves on the pond (highest ${r.stats.greatest})`);
     if (!(r.finger[0] > -60 && r.finger[0] < r.finger[2] + 60 && r.finger[1] > -60 && r.finger[1] < r.finger[3] + 60)) fail(`${query}: the finger is out of its pane, at ${r.finger}`);
@@ -371,7 +394,8 @@ for (const [query, waves] of [
     if (query.includes('pond=cpu') && r.stats.engine !== 'cpu') fail(`${query}: the pond was to be kept in JavaScript and is not`);
     if (!(r.t > 0.2)) fail(`${query}: the clock is not running (t = ${r.t})`);
     for (const e of page.errors) fail(`${query}: ${e}`);
-    for (const [what, text] of Object.entries(r.words)) if (!text || /[{}]|\b(whint|note|pane|water)\./.test(text)) fail(`${query}: the pond's ${what} reads "${text}"`);
+    // (a text left as its key, "water.caption", or with a place in it unfilled; not a sentence that ends in "water.")
+    for (const [what, text] of Object.entries(r.words)) if (!text || /[{}]|\b(whint|note|pane|water)\.[a-z]/.test(text)) fail(`${query}: the pond's ${what} reads "${text}"`);
     // Where the pond is kept is the page's own choice: on the card if the card is quick
     // enough, which a software renderer is not.  The two are compared here either way.
     const kept = r.stats.engine === 'gpu' ? 'on the card' : 'in JavaScript';

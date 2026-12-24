@@ -167,8 +167,7 @@ export class Controls {
     $('water-square-out').textContent = this.length(sim.water.square);
     for (const b of $('sizes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.square) === sim.water.square));
     // What to look for on the water in this motion, and what kind of water this is.
-    const water = t(`whint.${sim.preset}`);
-    $('water-hint').textContent = water === `whint.${sim.preset}` ? '' : water;
+    $('water-hint').textContent = t(`whint.${sim.preset}`);
     $('water-note').textContent = `${t(`note.water.${regime(sim.water.square, sim.water.depth)}`, { c: this.pace(sim.water.slowest) })} ${t('note.water.small')}`;
     $('show-map').value = sim.show.map;
     $('show-map').disabled = !sim.mapWorks;

@@ -75,22 +75,27 @@ export class Painter {
     ctx.restore();
   }
 
-  /** Over the pond: the grid the field has, and the finger where the charge is. */
+  /**
+   * Over the pond: the grid the field has, and a finger where each charge is.  A finger
+   * that presses (its charge has the lead's sign) is a dot; one that lifts is the dot's
+   * colours the other way about.
+   */
   water(sim) {
     const view = sim.water.view, ctx = this.ctx;
     if (sim.show.grid) this.grid(view);
-    const { hist } = sim.charges[sim.pull ? sim.pull.of : 0];
-    const o = hist.slotOf(hist.n - 1) * 6;
-    const x = view.sx(hist.buf[o]), y = view.sy(hist.buf[o + 1]);
+    const place = ({ hist }) => { const o = hist.slotOf(hist.n - 1) * 6; return [view.sx(hist.buf[o]), view.sy(hist.buf[o + 1])]; };
     if (sim.pull) {
+      const [x, y] = place(sim.charges[sim.pull.of]);
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(view.sx(sim.pull.x), view.sy(sim.pull.y));
       ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = this.c.pull; ctx.stroke();
       ctx.setLineDash([]);
     }
-    const lead = sim.hist, ol = lead.slotOf(lead.n - 1) * 6;
-    ctx.beginPath(); ctx.arc(view.sx(lead.buf[ol]), view.sy(lead.buf[ol + 1]), 5.5, 0, 2 * Math.PI);
-    ctx.fillStyle = this.c.finger; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = this.c.fingerEdge; ctx.stroke();
+    for (let i = sim.charges.length - 1; i >= 0; i--) {
+      const c = sim.charges[i], [x, y] = place(c), presses = c.sign === sim.sign;
+      ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
+      ctx.fillStyle = presses ? this.c.finger : this.c.fingerEdge; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = presses ? this.c.fingerEdge : this.c.finger; ctx.stroke();
+    }
     this.name(view, sim.water.names.water, sim.water.caption);
     // Water has a size, which light has not: its scale is always shown.
     this.scaleBar(view, sim.water.bar);

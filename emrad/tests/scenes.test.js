@@ -204,6 +204,31 @@ test('the dipole: a plus and a minus two units apart; the pointer takes the near
   assert.ok(Math.max(...run.hists.map((h) => h.maxSpeed())) < 1);
 });
 
+test('a row and a ring have charges of one sign, or, by their switch, plus and minus by turns', () => {
+  for (const id of ['sources', 'ring']) {
+    assert.equal(PRESETS[id].params.alt.flag && PRESETS[id].params.alt.remake, true, id);
+    const like = makeMotion(id, { ...defaults(id), charges: 4 }), turns = makeMotion(id, { ...defaults(id), charges: 4, alt: 1 });
+    assert.deepEqual(like.parts.map((x) => x.sign), [1, 1, 1, 1], id);
+    assert.deepEqual(turns.parts.map((x) => x.sign), [1, -1, 1, -1], id);
+    assert.deepEqual(makeMotion(id, { ...defaults(id), charges: 3, alt: 1 }).parts.map((x) => x.sign), [1, -1, 1], id);
+  }
+  // The motions are the same either way: only the signs differ.
+  const a = begin('ring', { ...defaults('ring'), charges: 2 }).step(300), b = begin('ring', { ...defaults('ring'), charges: 2, alt: 1 }).step(300);
+  assert.deepEqual(now(a.hists[1]), now(b.hists[1]));
+  // Two opposite charges across a circle are a dipole: far off, their field is twice one charge's, where two like ones' cancels.
+  // (40 units off: what arrives there now left 40 units of time ago, which the history, 64 long, still holds)
+  const sum = new Float64Array(4), far = [0, 40];
+  const size = (run) => { fieldSum(run.charges(), 1, far[0], far[1], run.t, sum); return Math.abs(sum[3]); };
+  // At 0.005 c: one charge's wave at a point has a part of the order of v/c of the whole, which for the pair cancels.
+  const slow = { ...defaults('ring'), beta: 0.005 };
+  const one = begin('ring', { ...slow, charges: 1 }).step(4000);
+  const like = begin('ring', { ...slow, charges: 2 }).step(4000), unlike = begin('ring', { ...slow, charges: 2, alt: 1 }).step(4000);
+  // (the radiation part of B at one far point and one moment; one charge's is not at a zero there)
+  assert.ok(size(one) > 1e-9, `one charge sends ${size(one)}`);
+  near(size(unlike) / size(one), 2, 0.05, 'a plus and a minus across the circle: twice the wave of one');
+  assert.ok(size(like) < 0.12 * size(one), `two like charges across the circle: ${size(like) / size(one)} of the wave of one`);
+});
+
 test('a scene of one charge can do what its motion can, and only that', () => {
   assert.ok(makeMotion('free').pull && !makeMotion('free').turn);
   assert.ok(makeMotion('circular').turn && !makeMotion('circular').pull);
