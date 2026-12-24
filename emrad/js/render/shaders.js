@@ -1,9 +1,11 @@
 // The field of the charge, computed for every pixel on the graphics card.
 //
-// The fragment shader below is physics/retarded.js and physics/field.js over again in
-// GLSL: find the retarded time for this pixel's point, evaluate the Liénard–Wiechert
-// field there, turn it into a colour.  The two must stay the same; FieldMap.selftest()
-// renders the raw numbers and compares them with the JavaScript's, point by point.
+// The two fragment shaders below are physics/retarded.js and physics/field.js over again
+// in GLSL.  EXACT finds the retarded time for the pixel's point and evaluates the
+// Liénard–Wiechert field there; INTEGRAL sums the history integral, for when the charge
+// is or lately was faster than light in the medium and the first has no answer.  They
+// must stay the same as the JavaScript; FieldMap.selftest() renders the raw numbers and
+// compares them with the JavaScript's, point by point.
 //
 // The history comes in as a texture, 1024 texels wide: sample i, counted from the oldest,
 // is at (i mod 1024, i div 1024) with position in .xy and velocity in .zw, and four rows
@@ -18,7 +20,7 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-export const FRAGMENT = `#version 300 es
+const COMMON = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -37,6 +39,41 @@ out vec4 color;
 
 ivec2 cell(int i) { return ivec2(i & 1023, i >> 10); }
 float age(int i) { return float(uN - 1 - i) * uH; }        // how long ago sample i was
+
+// Black through violet and orange to pale yellow, for a quantity that has no sign.
+vec3 heat(float t) {
+  t = clamp(t, 0.0, 1.0);
+  vec3 c = mix(vec3(0.0), vec3(0.21, 0.06, 0.42), smoothstep(0.0, 0.25, t));
+  c = mix(c, vec3(0.72, 0.21, 0.45), smoothstep(0.25, 0.5, t));
+  c = mix(c, vec3(0.98, 0.56, 0.32), smoothstep(0.5, 0.78, t));
+  return mix(c, vec3(1.0, 0.97, 0.78), smoothstep(0.78, 1.0, t));
+}
+// Blue below zero, red above, black at zero.
+vec3 twoWay(float x) {
+  float t = clamp(abs(x), 0.0, 1.0);
+  vec3 base = x > 0.0 ? vec3(0.92, 0.20, 0.13) : vec3(0.10, 0.38, 0.98);
+  return mix(base, vec3(1.0), 0.5 * t * t * t) * t * 0.92;
+}
+// Squeezes any size into 0..1: straight at first, then ever slower.
+float tone(float x) { return x / (1.0 + x); }
+
+// The colour for a field E, with cm·B of the whole field and of what is to be shown as
+// "radiation", all for a unit positive charge.
+vec4 paint(vec2 E, float B, float Brad) {
+  vec3 c;
+  if (uMode == 1) c = twoWay(sign(Brad) * uSign * tone(abs(Brad) * 5.0 * uGain));
+  else if (uMode == 2) c = heat(tone(length(E) * 2.0 * uGain));
+  else if (uMode == 3) c = twoWay(sign(B) * uSign * tone(abs(B) * 5.0 * uGain));
+  else c = heat(tone(length(E) * abs(B) * 25.0 * uGain * uGain));
+  // A little noise, less than one step of the display, so that smooth slopes do not band.
+  float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return vec4(c + noise / 255.0, 1.0);
+}
+`;
+
+export const EXACT = COMMON + `
+uniform int uFirst;      // use the history from this sample on (see retarded.js)
+
 float reachLeft(int i, vec2 p) {                            // > 0: light from sample i has passed p
   return uCm * age(i) - distance(p, texelFetch(uHist, cell(i), 0).xy);
 }
@@ -65,33 +102,16 @@ void between(int j, float u, out vec2 r, out vec2 v, out vec2 a) {
   a = (m0 + u * (2.0 * q2 + u * 3.0 * q3)) / uH;
 }
 
-// Black through violet and orange to pale yellow, for a quantity that has no sign.
-vec3 heat(float t) {
-  t = clamp(t, 0.0, 1.0);
-  vec3 c = mix(vec3(0.0), vec3(0.21, 0.06, 0.42), smoothstep(0.0, 0.25, t));
-  c = mix(c, vec3(0.72, 0.21, 0.45), smoothstep(0.25, 0.5, t));
-  c = mix(c, vec3(0.98, 0.56, 0.32), smoothstep(0.5, 0.78, t));
-  return mix(c, vec3(1.0, 0.97, 0.78), smoothstep(0.78, 1.0, t));
-}
-// Blue below zero, red above, black at zero.
-vec3 twoWay(float x) {
-  float t = clamp(abs(x), 0.0, 1.0);
-  vec3 base = x > 0.0 ? vec3(0.92, 0.20, 0.13) : vec3(0.10, 0.38, 0.98);
-  return mix(base, vec3(1.0), 0.5 * t * t * t) * t * 0.92;
-}
-// Squeezes any size into 0..1: straight at first, then ever slower.
-float tone(float x) { return x / (1.0 + x); }
-
 void main() {
   vec2 p = (gl_FragCoord.xy - uCentre) * uUnit;
 
   // The charge as it was when it sent what arrives at p now: r, v, a.
   vec2 r, v, a;
-  if (reachLeft(0, p) < 0.0) {
-    // Earlier than the oldest sample: uniform motion, a quadratic.
-    vec4 s0 = texelFetch(uHist, cell(0), 0);
+  if (reachLeft(uFirst, p) < 0.0) {
+    // Earlier than the oldest sample used: uniform motion, a quadratic.
+    vec4 s0 = texelFetch(uHist, cell(uFirst), 0);
     vec2 D = p - s0.xy;
-    float T = age(0);
+    float T = age(uFirst);
     float A = uCm * uCm - dot(s0.zw, s0.zw);
     float B = uCm * uCm * T - dot(D, s0.zw);
     float C = dot(D, D) - uCm * uCm * T * T;
@@ -102,7 +122,7 @@ void main() {
     r = s0.xy + s0.zw * u; v = s0.zw; a = vec2(0.0);
   } else {
     // Between two samples: bisect for which two, then Newton on the quintic.
-    int lo = 0, hi = uN - 1;
+    int lo = uFirst, hi = uN - 1;
     for (int k = 0; k < 13; k++) {
       if (hi - lo <= 1) break;
       int mid = (lo + hi) / 2;
@@ -135,14 +155,64 @@ void main() {
   vec2 Er = cr * vec2(n.y, -n.x);
   float Bv = n.x * Ev.y - n.y * Ev.x, Br = -cr;            // cm·B of each
 
-  if (uRaw) { color = uSign * vec4(Ev + Er, Bv + Br, Br); return; }
+  if (uRaw) color = uSign * vec4(Ev + Er, Bv + Br, Br);
+  else color = paint(Ev + Er, Bv + Br, Br);
+}`;
 
-  vec3 c;
-  if (uMode == 1) c = twoWay(sign(Br) * uSign * tone(abs(Br) * 5.0 * uGain));
-  else if (uMode == 2) c = heat(tone(length(Ev + Er) * 2.0 * uGain));
-  else if (uMode == 3) c = twoWay(sign(Bv + Br) * uSign * tone(abs(Bv + Br) * 5.0 * uGain));
-  else c = heat(tone(length(Ev + Er) * abs(Bv + Br) * 25.0 * uGain * uGain));
-  // A little noise, less than one step of the display, so that smooth slopes do not band.
-  float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  color = vec4(c + noise / 255.0, 1.0);
+export const INTEGRAL = COMMON + `
+uniform float uSigma;    // the bell's width, in time
+uniform int uTaper;      // the oldest so many samples fade in
+
+const int BLOCK = 16;
+const float SUPPORT = 3.3166247903554;                      // √11: the bell ends at SUPPORT·sigma
+
+// One sample's share of the sum of field.js: the charge at r with velocity v, so long ago.
+void add(vec2 p, vec2 r, vec2 v, float ago, float weight, float w, inout vec2 E, inout float B) {
+  vec2 d = p - r;
+  float R = max(1e-4, length(d));
+  float q = (ago - R / uCm) / w;
+  float s = 1.0 - q * q;
+  if (s <= 0.0) return;
+  float s3 = s * s * s;
+  float g = weight * s3 * s, gp = weight * (-8.0 * q * s3 / w);
+  vec2 n = d / R, b = v / uCm;
+  float near = g / (R * R), far = gp / (uCm * R);
+  E += near * n + far * (n - b);
+  B += (near + far) * (b.x * n.y - b.y * n.x);
+}
+
+void main() {
+  vec2 p = (gl_FragCoord.xy - uCentre) * uUnit;
+  float w = SUPPORT * uSigma;
+  float slack = w + float(BLOCK) * uH * (1.0 + 1.0 / uCm);
+  int extra = int(ceil(w / uH));
+  vec2 E = vec2(0.0);
+  float B = 0.0;
+  vec4 last = texelFetch(uHist, cell(uN - 1), 0);
+  for (int k = 0; k < uN + extra; k += BLOCK) {
+    // A block none of whose samples can be within the bell is passed over whole.
+    if (k + BLOCK <= uN) {
+      int mid = k + BLOCK / 2;
+      float um = age(mid) - distance(p, texelFetch(uHist, cell(mid), 0).xy) / uCm;
+      if (abs(um) > slack) continue;
+    }
+    int end = min(k + BLOCK, uN + extra);
+    for (int j = k; j < end; j++) {
+      if (j < uN) {
+        vec4 s = texelFetch(uHist, cell(j), 0);
+        float fade = 1.0;
+        if (j < uTaper) { float f = float(j) / float(uTaper); fade = f * f * (3.0 - 2.0 * f); }
+        add(p, s.xy, s.zw, age(j), fade, w, E, B);
+      } else {
+        // carried on past the newest sample, uniformly
+        float dt = float(j - uN + 1) * uH;
+        add(p, last.xy + last.zw * dt, last.zw, -dt, 1.0, w, E, B);
+      }
+    }
+  }
+  float norm = uCm * uCm * uH * 315.0 / (256.0 * w);
+  E *= norm; B *= norm;
+  if (uRaw) color = uSign * vec4(E, B, B);
+  // There is no telling velocity field from radiation in this sum; "radiation" shows B.
+  else color = paint(E, B, B);
 }`;

@@ -25,6 +25,12 @@ function wellFormed(html) {
 test('every formula is well-formed MathML, for every motion, in SI and in Gaussian units', () => {
   for (const preset of PRESET_IDS) {
     for (const system of ['si', 'gauss']) {
+      for (const medium of [false, true]) {
+        const m = { innerHTML: '' };
+        showFormulae(m, preset, system, t, medium);
+        wellFormed(m.innerHTML);
+        assert.equal(m.innerHTML.includes('<mi>ω</mi>'), medium, `${preset}, ${system}: Frank and Tamm's formula goes with a medium`);
+      }
       const box = { innerHTML: '' };
       showFormulae(box, preset, system, t);
       wellFormed(box.innerHTML);

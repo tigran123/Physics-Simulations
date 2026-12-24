@@ -27,8 +27,8 @@ const st = new Float64Array(6);
  *   out = [Ex, Ey of the velocity field,  Ex, Ey of the radiation,
  *          cm·Bz of each,  retarded time,  R,  κ]
  */
-export function fieldLW(hist, cm, px, py, t, out) {
-  const tp = retardedTime(hist, cm, px, py, t, st);
+export function fieldLW(hist, cm, px, py, t, out, from = 0) {
+  const tp = retardedTime(hist, cm, px, py, t, st, from);
   const rx = px - st[0], ry = py - st[1];
   const R = Math.hypot(rx, ry);
   const nx = rx / R, ny = ry / R;
@@ -54,6 +54,20 @@ export function fieldLW(hist, cm, px, py, t, out) {
   return out;
 }
 
+// The bell of the history integral, and how the sum over it is kept short.
+//
+// The bell is  g(u) = (315/256w) (1 − (u/w)²)⁴  for |u| < w, and nothing beyond; it has
+// unit area, and its width in the usual sense (its standard deviation) is σ when
+// w = √11 σ.  Not Gauss's bell: that one never ends, a sum over it has to be cut off
+// somewhere, and the cut leaves an error as large as one step of the history against σ²,
+// which stops the sum converging just when σ is made small.  This one ends by itself,
+// smoothly enough (three derivatives) for a sum over the samples to be accurate.
+//
+// The samples are taken BLOCK at a time: a block none of whose samples can be within the
+// bell for this point is passed over on the evidence of its middle sample alone.  The
+// shader (render/shaders.js) does the same, with the same numbers.
+export const SUPPORT = Math.sqrt(11), BLOCK = 16;
+
 /**
  * The field as an integral over the whole history, with no retarded time to find:
  *
@@ -67,46 +81,62 @@ export function fieldLW(hist, cm, px, py, t, out) {
  * where the exact field is infinite on the Cherenkov cone.
  *
  * The samples of the history are the points of the sum, so sigma must not be small
- * against their spacing: sigma ≥ 1.5 (1 + v_max/cm) h keeps the sum exact to many digits.
+ * against their spacing: with sigma ≥ 2.5 (1 + v_max/cm) h the sum is good to a part in
+ * a thousand, and below that it soon is not.
+ *
+ * The history has a beginning, and the integral would see the charge spring into being
+ * there.  `taper` fades the oldest so many samples in instead; where that matters is far
+ * off, at the distance light has gone in the history's whole length.
  *
  *   out = [Ex, Ey, cm·Bz]
  */
-export function fieldIntegral(hist, cm, px, py, t, sigma, out) {
+export function fieldIntegral(hist, cm, px, py, t, sigma, out, taper = 0) {
   const b = hist.buf, h = hist.h, n = hist.n;
   const tFirst = hist.tFirst;
-  const inv2s2 = 0.5 / (sigma * sigma);
-  const norm = h / (sigma * Math.sqrt(2 * Math.PI));
-  const cut = 6 * sigma;
+  const w = SUPPORT * sigma;
+  // No sample of a block is farther from its middle one than BLOCK steps in time, or in
+  // space than the charge goes in that time, which is less than light does in vacuum.
+  const slack = w + BLOCK * h * (1 + 1 / cm);
   let ex = 0, ey = 0, bz = 0;
   // Past the newest sample the charge is carried on uniformly for as long as the bell
   // reaches, so that points nearer than light goes in that time are not short-changed.
-  const extra = Math.ceil(cut / h);
+  const extra = Math.ceil(w / h);
   const last = hist.slotOf(n - 1) * 6;
-  for (let j = 0; j < n + extra; j++) {
-    let x, y, vx, vy;
-    if (j < n) {
-      const o = hist.slotOf(j) * 6;
-      x = b[o]; y = b[o + 1]; vx = b[o + 2]; vy = b[o + 3];
-    } else {
-      const dt = (j - n + 1) * h;
-      vx = b[last + 2]; vy = b[last + 3];
-      x = b[last] + vx * dt; y = b[last + 1] + vy * dt;
+  for (let k = 0; k < n + extra; k += BLOCK) {
+    if (k + BLOCK <= n) {
+      const o = hist.slotOf(k + BLOCK / 2) * 6;
+      const um = t - (tFirst + (k + BLOCK / 2) * h) - Math.hypot(px - b[o], py - b[o + 1]) / cm;
+      if (um > slack || um < -slack) continue;
     }
-    const rx = px - x, ry = py - y;
-    const R = Math.hypot(rx, ry);
-    const u = t - (tFirst + j * h) - R / cm;
-    if (u > cut || u < -cut) continue;
-    const g = norm * Math.exp(-u * u * inv2s2);
-    const gp = -2 * u * inv2s2 * g;
-    const nx = rx / R, ny = ry / R;
-    const bx = vx / cm, by = vy / cm;
-    const near = g / (R * R), far = gp / (cm * R);
-    ex += near * nx + far * (nx - bx);
-    ey += near * ny + far * (ny - by);
-    bz += (near + far) * (bx * ny - by * nx);
+    const end = Math.min(k + BLOCK, n + extra);
+    for (let j = k; j < end; j++) {
+      let x, y, vx, vy;
+      if (j < n) {
+        const o = hist.slotOf(j) * 6;
+        x = b[o]; y = b[o + 1]; vx = b[o + 2]; vy = b[o + 3];
+      } else {
+        const dt = (j - n + 1) * h;
+        vx = b[last + 2]; vy = b[last + 3];
+        x = b[last] + vx * dt; y = b[last + 1] + vy * dt;
+      }
+      const rx = px - x, ry = py - y;
+      const R = Math.max(1e-4, Math.hypot(rx, ry));
+      const q = (t - (tFirst + j * h) - R / cm) / w;        // u/w
+      const p = 1 - q * q;
+      if (p <= 0) continue;
+      const p3 = p * p * p;
+      let g = p3 * p, gp = -8 * q * p3 / w;                  // without the 315/256w in front
+      if (j < taper) { const f = j / taper, fade = f * f * (3 - 2 * f); g *= fade; gp *= fade; }
+      const nx = rx / R, ny = ry / R;
+      const bx = vx / cm, by = vy / cm;
+      const near = g / (R * R), far = gp / (cm * R);
+      ex += near * nx + far * (nx - bx);
+      ey += near * ny + far * (ny - by);
+      bz += (near + far) * (bx * ny - by * nx);
+    }
   }
-  const eps = cm * cm;
-  out[0] = eps * ex; out[1] = eps * ey; out[2] = eps * bz;
+  const norm = (cm * cm * h * 315) / (256 * w);             // 1/n², the step, the bell's area
+  out[0] = norm * ex; out[1] = norm * ey; out[2] = norm * bz;
   return out;
 }
 
@@ -114,9 +144,16 @@ export function fieldIntegral(hist, cm, px, py, t, sigma, out) {
  * The power the charge is radiating, by Liénard's formula, in units of q²/(4πε₀) c:
  *
  *   P = (2/3) γ⁶ [ a² − (v × a)² ]        (c = 1, vacuum)
+ *
+ * In a medium below its light speed the same with c/n for c and n²ε₀ for ε₀, which comes
+ * to n times the formula with β and γ reckoned against c/n.  At and above the medium's
+ * light speed there is no such formula (with the same n at every frequency the Cherenkov
+ * power is infinite), and the answer is NaN.
  */
-export function radiatedPower(vx, vy, ax, ay) {
-  const g2 = 1 / (1 - vx * vx - vy * vy);
-  const cross = vx * ay - vy * ax;
-  return (2 / 3) * g2 * g2 * g2 * (ax * ax + ay * ay - cross * cross);
+export function radiatedPower(vx, vy, ax, ay, cm = 1) {
+  const bx = vx / cm, by = vy / cm;
+  const g2 = 1 / (1 - bx * bx - by * by);
+  if (!(g2 > 0)) return NaN;
+  const cross = bx * ay - by * ax;
+  return (2 / 3) * (g2 * g2 * g2 * (ax * ax + ay * ay - cross * cross)) / cm;
 }

@@ -11,8 +11,13 @@ const tmp = new Float64Array(6);
 /**
  * The retarded time for the point (px, py) at time t; signals travel at cm.
  * The state of the charge at that time is left in `s` (six numbers).
+ *
+ * `from` says to use the history from that sample on and nothing before it: after the
+ * charge has been faster than light for a while, the answer is unique again only among
+ * the samples since, and only for points the last of the fast ones has already reached
+ * (main.js keeps watch on that).
  */
-export function retardedTime(hist, cm, px, py, t, s = tmp) {
+export function retardedTime(hist, cm, px, py, t, s = tmp, from = 0) {
   const b = hist.buf, h = hist.h, n = hist.n;
   const tFirst = hist.tFirst;
 
@@ -24,9 +29,9 @@ export function retardedTime(hist, cm, px, py, t, s = tmp) {
 
   // The newest sample not later than t.
   let hi = Math.min(n - 1, Math.floor((t - tFirst) / h + 1e-9));
-  if (hi < 0 || fAt(0) < 0) return beforeBuffer(hist, cm, px, py, t, s);
+  if (hi < from || fAt(from) < 0) return beforeBuffer(hist, cm, px, py, t, s, from);
 
-  let lo = 0, a, bnd;
+  let lo = from, a, bnd;
   if (fAt(hi) >= 0) {
     // Sent after the newest sample (t lies past it): the stretch [t_hi, t].
     lo = hi;
@@ -63,13 +68,14 @@ export function retardedTime(hist, cm, px, py, t, s = tmp) {
   return tp;
 }
 
-/** The same question when the answer is older than the oldest sample: uniform motion, a quadratic. */
-function beforeBuffer(hist, cm, px, py, t, s) {
-  const o = hist.head * 6, b = hist.buf;
+/** The same question when the answer is older than the oldest sample used: uniform motion, a quadratic. */
+function beforeBuffer(hist, cm, px, py, t, s, from) {
+  const o = hist.slotOf(from) * 6, b = hist.buf;
   const vx = b[o + 2], vy = b[o + 3];
   const dx = px - b[o], dy = py - b[o + 1];
-  const T = t - hist.tFirst;                 // may be negative: t itself before the buffer
-  // With u = t′ − tFirst ≤ min(0, T):  |D − v u| = cm (T − u)
+  const t0 = hist.timeOf(from);
+  const T = t - t0;                          // may be negative: t itself before the buffer
+  // With u = t′ − t0 ≤ min(0, T):  |D − v u| = cm (T − u)
   const A = cm * cm - vx * vx - vy * vy;
   const B = cm * cm * T - (dx * vx + dy * vy);
   const C = dx * dx + dy * dy - cm * cm * T * T;
@@ -78,7 +84,7 @@ function beforeBuffer(hist, cm, px, py, t, s) {
   // floats, needs this; here it is for keeping the two alike.)
   const S = Math.sqrt(Math.max(0, B * B + A * C));
   const u = B > 0 ? -C / (B + S) : (B - S) / A;
-  const tp = hist.tFirst + u;
+  const tp = t0 + u;
   s[0] = b[o] + vx * u; s[1] = b[o + 1] + vy * u;
   s[2] = vx; s[3] = vy; s[4] = 0; s[5] = 0;
   return tp;

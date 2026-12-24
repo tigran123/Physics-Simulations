@@ -1,7 +1,7 @@
 // A probe: a point of the plane where the field is recorded as time goes by, and the
 // trace of what it recorded.  It stands still in the lab, as a detector would.
 
-import { fieldLW, EVX, EVY, ERX, ERY, BV, BR } from '../physics/field.js';
+import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY, BV, BR } from '../physics/field.js';
 
 const KEPT = 768;                       // samples: twelve time units at the simulator's step
 const W = 250, H = 120;
@@ -27,13 +27,16 @@ export class Probe {
 
   /** Records the field at the probe now.  Call once after every step of the simulator. */
   sample(sim) {
-    const { hist, cm } = sim, f = this.f;
-    if (!sim.lines.valid) return;
-    fieldLW(hist, cm, this.x, this.y, hist.tLast, f);
-    const now = this.now;
-    now[0] = sim.sign * (f[EVX] + f[ERX]);
-    now[1] = sim.sign * (f[EVY] + f[ERY]);
-    now[2] = sim.sign * (f[BV] + f[BR]);
+    const { hist, cm } = sim, f = this.f, now = this.now;
+    if (sim.exact) {
+      fieldLW(hist, cm, this.x, this.y, hist.tLast, f, sim.from);
+      now[0] = sim.sign * (f[EVX] + f[ERX]);
+      now[1] = sim.sign * (f[EVY] + f[ERY]);
+      now[2] = sim.sign * (f[BV] + f[BR]);
+    } else {
+      fieldIntegral(hist, cm, this.x, this.y, hist.tLast, sim.sigma, f, sim.taper);
+      now[0] = sim.sign * f[0]; now[1] = sim.sign * f[1]; now[2] = sim.sign * f[2];
+    }
     const i = (this.head + this.n) % KEPT;
     this.ex[i] = now[0]; this.ey[i] = now[1]; this.b[i] = now[2];
     if (this.n < KEPT) this.n++; else this.head = (this.head + 1) % KEPT;

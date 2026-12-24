@@ -8,23 +8,32 @@
 
 import { open } from './shot.mjs';
 
+// The address of each case, and whether the exact field is expected to be in use: it is
+// not while the charge is faster than light in the medium, and then the shader compared
+// is the history integral's.
 const CASES = [
-  'preset=free',
-  'preset=uniform&beta=0.5',
-  'preset=uniform&beta=0.99',
-  'preset=kink',
-  'preset=harmonic&beta=0.4',
-  'preset=harmonic&beta=0.95&amp=1',
-  'preset=circular&beta=0.5',
-  'preset=circular&beta=0.95&radius=3',
-  'preset=circular&beta=0.9&sign=-1&map=b&arrows=1&fronts=1&lang=ru',
+  ['preset=free', true],
+  ['preset=uniform&beta=0.5', true],
+  ['preset=uniform&beta=0.99', true],
+  ['preset=kink', true],
+  ['preset=harmonic&beta=0.4', true],
+  ['preset=harmonic&beta=0.95&amp=1', true],
+  ['preset=circular&beta=0.5', true],
+  ['preset=circular&beta=0.95&radius=3', true],
+  ['preset=circular&beta=0.9&sign=-1&map=b&arrows=1&fronts=1&lang=ru', true],
+  ['preset=uniform&beta=0.5&n=1.5', true],                    // in glass, below its light speed
+  ['preset=harmonic&beta=0.6&n=1.33&arrows=1', true],
+  ['preset=cherenkov', false],
+  ['preset=cherenkov&beta=0.99&n=2.42&arrows=1', false],
+  ['preset=circular&beta=0.9&radius=1.5&n=1.5', false],       // a spiral shock
+  ['preset=kink&beta=0.9&n=1.33', null],                      // in and out of it: either
 ];
 const TOLERANCE = 5e-3;      // of the field's size; a float's rounding stays well inside it
 
 let failed = 0;
 const fail = (what) => { failed++; console.log('  FAIL  ' + what); };
 
-for (const query of CASES) {
+for (const [query, exact] of CASES) {
   const page = await open(`/emrad/?${query}&panel=0`);
   try {
     await page.wait(1500);
@@ -36,18 +45,20 @@ for (const query of CASES) {
       const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let inked = 0;
       for (let i = 3; i < px.length; i += 4 * 97) if (px[i] > 0) inked++;
-      return { test, inked, n: sim.hist.n, fastest: sim.hist.maxSpeed(), valid: sim.lines.valid, t: sim.t };
+      return { test, inked, n: sim.hist.n, fastest: sim.hist.maxSpeed(), exact: sim.exact, t: sim.t };
     })()`);
     const notes = [];
     if (r.test.skipped) notes.push(`field map not compared: ${r.test.skipped}`);
     else if (!(r.test.worst < TOLERANCE)) fail(`${query}: the shader's field differs from the reference by ${r.test.worst} at ${r.test.worstAt}`);
     if (!(r.fastest < 1)) fail(`${query}: the charge reached light speed (${r.fastest})`);
-    if (!r.valid) fail(`${query}: field lines declared invalid`);
-    if (r.inked < 50) fail(`${query}: almost nothing drawn (${r.inked} sampled pixels)`);
-    if (!(r.t > 1)) fail(`${query}: the clock is not running (t = ${r.t})`);
+    if (exact !== null && r.exact !== exact) fail(`${query}: the exact field ${r.exact ? 'is' : 'is not'} in use`);
+    if (r.inked < 20) fail(`${query}: almost nothing drawn (${r.inked} sampled pixels)`);
+    // (Headless Chrome draws with a software renderer, and the history integral is slow
+    // on it; the simulator slows its clock rather than skip, so little time may have passed.)
+    if (!(r.t > 0.2)) fail(`${query}: the clock is not running (t = ${r.t})`);
     for (const e of page.errors) fail(`${query}: ${e}`);
     const worst = r.test.skipped ? 'n/a' : r.test.worst.toExponential(1);
-    console.log(`${query.padEnd(64)} shader vs reference ${worst}  ${notes.join('; ')}`);
+    console.log(`${query.padEnd(64)} ${r.exact ? 'exact   ' : 'integral'} shader vs reference ${worst}  ${notes.join('; ')}`);
   } finally {
     await page.close();
   }

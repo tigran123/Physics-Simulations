@@ -32,6 +32,8 @@ export class Controls {
     for (const name of ['lines', 'arrows', 'fronts', 'grid', 'follow']) {
       $(`show-${name}`).addEventListener('change', (e) => act.show(name, e.target.checked));
     }
+    $('medium').addEventListener('input', (e) => act.medium(Number(e.target.value)));
+    for (const b of $('media').querySelectorAll('button')) b.addEventListener('click', () => act.medium(Number(b.dataset.n)));
     $('show-map').addEventListener('change', (e) => act.show('map', e.target.value));
     $('show-gain').addEventListener('input', (e) => act.show('gain', Number(e.target.value)));
     $('show-count').addEventListener('input', (e) => act.count(Number(e.target.value)));
@@ -94,6 +96,12 @@ export class Controls {
       b.setAttribute('aria-pressed', String(Number(b.dataset.sign) === sim.sign));
     }
     for (const name of ['lines', 'arrows', 'fronts', 'grid', 'follow']) $(`show-${name}`).checked = sim.show[name];
+    $('medium').value = sim.n;
+    $('medium-out').textContent = this.num(sim.n);
+    for (const b of $('media').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === sim.n));
+    // No lines, and a smoothed map, while the charge is or lately was faster than light there.
+    $('medium-note').hidden = sim.exact;
+    $('show-lines').parentElement.classList.toggle('off', !sim.exact);
     $('show-map').value = sim.show.map;
     $('show-map').disabled = !sim.mapWorks;
     $('map-note').hidden = sim.mapWorks;
@@ -102,7 +110,7 @@ export class Controls {
     $('gain-row').classList.toggle('off', sim.show.map === 'off' || !sim.mapWorks);
     $('show-count').value = sim.show.count;
     $('show-count-out').textContent = String(sim.show.count);
-    $('count-row').classList.toggle('off', !sim.show.lines);
+    $('count-row').classList.toggle('off', !sim.show.lines || !sim.exact);
     $('rate').value = sim.rate;
     $('rate-out').textContent = '×' + this.num(sim.rate / 3, 2);
     document.body.classList.toggle('paused', sim.paused);

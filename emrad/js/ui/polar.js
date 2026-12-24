@@ -6,6 +6,10 @@
 // drawn as a curve round the charge, its distance from the centre in each direction the
 // power sent that way.  At low speed it is the dipole's figure of eight across the
 // acceleration; near light speed the fifth power in the denominator throws it forward.
+//
+// A charge faster than light in the medium radiates without accelerating, and all in one
+// direction each side of its path: at the angle θ to the velocity with cos θ = 1/(nβ).
+// Then the figure is those two rays.
 
 const SIZE = 190, R = 78, STEPS = 240;
 
@@ -52,7 +56,19 @@ export class Polar {
       }
     }
 
-    if (max > 1e-9) {
+    const beta = Math.hypot(bx, by);
+    if (beta > 1.0005) {
+      // Vavilov–Cherenkov: two rays at the angle whose cosine is 1/(nβ).
+      const th = Math.acos(1 / beta), along = Math.atan2(by, bx);
+      ctx.beginPath();
+      for (const side of [1, -1]) {
+        ctx.moveTo(c, c);
+        ctx.lineTo(c + R * Math.cos(along + side * th), c - R * Math.sin(along + side * th));
+      }
+      ctx.strokeStyle = '#ffcf5c';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    } else if (max > 1e-9) {
       ctx.beginPath();
       for (let i = 0; i <= STEPS; i++) {
         const th = (2 * Math.PI * i) / STEPS, r = (R * f[i % STEPS]) / max;
@@ -71,10 +87,10 @@ export class Polar {
       ctx.fillText(none, c, SIZE - 8, SIZE - 8);
     }
 
-    // the velocity: an arrow as long as the speed is of light's
-    const v = Math.hypot(bx, by);
+    // the velocity: an arrow as long as the speed is of light's in vacuum
+    const v = beta;
     if (v > 0.01) {
-      const x = c + R * bx, y = c - R * by, ux = bx / v, uy = -by / v;
+      const x = c + R * bx * cm, y = c - R * by * cm, ux = bx / v, uy = -by / v;
       ctx.strokeStyle = ctx.fillStyle = '#e7eaf0';
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(x, y); ctx.stroke();

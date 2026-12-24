@@ -8,7 +8,7 @@ export const STRINGS = {
     'privacy': 'No cookies, no tracking, nothing loaded from other sites.',
     'source': 'Source code on GitHub',
     'emrad.title': 'Radiation of a Moving Charge',
-    'emrad.text': 'Move a point charge and watch its electric field follow at the speed of light: the flattened field of fast uniform motion, the waves of an oscillating charge, the spiral of a charge on a circle.',
+    'emrad.text': 'Move a point charge and watch its electric field follow at the speed of light: the flattened field of fast uniform motion, the waves of an oscillating charge, the spiral of a charge on a circle, the cone behind a charge that outruns light in water.',
   },
   ru: {
     'title': 'Физические симуляции',
@@ -16,6 +16,6 @@ export const STRINGS = {
     'privacy': 'Без cookies, без слежки, ничего не загружается с других сайтов.',
     'source': 'Исходный код на GitHub',
     'emrad.title': 'Излучение движущегося заряда',
-    'emrad.text': 'Двигайте точечный заряд и смотрите, как его электрическое поле следует за ним со скоростью света: сплюснутое поле быстрого равномерного движения, волны колеблющегося заряда, спираль заряда на окружности.',
+    'emrad.text': 'Двигайте точечный заряд и смотрите, как его электрическое поле следует за ним со скоростью света: сплюснутое поле быстрого равномерного движения, волны колеблющегося заряда, спираль заряда на окружности, конус позади заряда, обгоняющего свет в воде.',
   },
 };

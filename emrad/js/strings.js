@@ -10,18 +10,21 @@ export const STRINGS = {
 
     'section.motion': 'Motion',
     'section.show': 'Show',
+    'section.medium': 'Medium',
 
     'preset.free': 'By hand',
     'preset.uniform': 'Uniform',
     'preset.kink': 'Stop and start',
     'preset.harmonic': 'Oscillation',
     'preset.circular': 'Circle',
+    'preset.cherenkov': 'Vavilov–Cherenkov',
 
     'hint.free': 'Drag anywhere: the charge is pulled toward the pointer. It cannot go faster than light, so pull hard and watch what the field does.',
     'hint.uniform': 'A charge in steady motion does not radiate. Its field travels with it, squeezed toward the plane across the motion. Change the speed, and the change spreads outward at the speed of light.',
     'hint.kink': 'Each stop and each start sends out a shell of bent field lines. Inside the shell the field already belongs to the new motion; outside, the news has not arrived. The shell is the radiation.',
     'hint.harmonic': 'An oscillating charge radiates most across its line of motion and nothing along it. At low speed the waves are sinusoidal; near the speed of light they sharpen into kinks.',
     'hint.circular': 'A charge on a circle is always accelerating, so it always radiates. At high speed the radiation is thrown forward in a narrow beam that sweeps round like a lighthouse: synchrotron radiation.',
+    'hint.cherenkov': 'In a medium light is slower than c, and a charge can outrun it. The waves it sends pile up on a cone behind it, as sound does behind a supersonic aircraft: Vavilov–Cherenkov radiation. Bring the speed below c/n and the cone is gone. With the medium left on, try the other motions too.',
 
     'param.beta': 'Speed, v/c',
     'param.beta.harmonic': 'Greatest speed, v/c',
@@ -45,6 +48,13 @@ export const STRINGS = {
     'charge': 'Charge',
     'charge.plus': 'positive',
     'charge.minus': 'negative',
+
+    'medium.n': 'Refractive index, n',
+    'medium.vacuum': 'vacuum',
+    'medium.water': 'water',
+    'medium.glass': 'glass',
+    'medium.diamond': 'diamond',
+    'medium.note': 'The same n at every frequency: a medium without dispersion.',
 
     'time.play': 'Run',
     'time.pause': 'Pause',
@@ -72,6 +82,10 @@ export const STRINGS = {
     'readout.lambda': 'Wavelength',
     'readout.slow': 'Time is slowed',
     'readout.slow.value': '{x} times',
+    'readout.cm': 'Light in the medium',
+    'readout.nbeta': 'The charge against it, nβ',
+    'readout.angle': 'Angle of the radiation',
+    'readout.photons': 'Visible photons per cm of path',
 
     'scale.label': 'One grid square is',
     'particle': 'Particle',
@@ -81,7 +95,7 @@ export const STRINGS = {
     'units.si': 'SI',
     'units.gauss': 'Gaussian',
 
-    'pattern.hint': 'How the power radiated at this moment is shared among the directions in the plane. The arrow is the velocity.',
+    'pattern.hint': 'How the power radiated at this moment is shared among the directions in the plane. The arrow is the velocity. Faster than light in a medium, all of it goes along two rays.',
     'pattern.none': 'No acceleration, no radiation.',
 
     'probe.show': 'Put a probe in the field',
@@ -98,12 +112,15 @@ export const STRINGS = {
     'f.larmor': 'At low speed (Larmor)',
     'f.dipole': 'At low speed, at the angle θ to the line of the oscillation',
     'f.circle': 'On a circle of radius r',
+    'f.medium': 'In a medium of refractive index n the field is the same with c/n for c and n²ε₀ for ε₀. In Gaussian units: c/n for c, and q/n² for q.',
+    'f.cone': 'Faster than light in the medium: the radiation leaves at the angle θ to the velocity',
+    'f.franktamm': 'Energy radiated per unit of path and of frequency (Frank and Tamm)',
 
     'unit.m': 'm', 'unit.s': 's', 'unit.m/s': 'm/s', 'unit.m/s2': 'm/s²', 'unit.V/m': 'V/m', 'unit.T': 'T',
     'unit.W': 'W', 'unit.Hz': 'Hz', 'unit.eV': 'eV', 'unit.cm': 'cm', 'unit.cm/s': 'cm/s', 'unit.cm/s2': 'cm/s²',
     'unit.statV/cm': 'statV/cm', 'unit.G': 'G', 'unit.erg/s': 'erg/s',
 
-    'note.nolines': 'No field lines above the speed of light in the medium.',
+    'note.nolines': 'The charge is, or lately was, faster than light in the medium. No field lines are drawn then, and the field in colour is shown smoothed over a few pixels: with the same n at every frequency the true shock front is infinitely thin and infinitely strong.',
     'note.nomap': 'This browser has no WebGL 2, so the field cannot be shown in colour.',
   },
 
@@ -115,18 +132,21 @@ export const STRINGS = {
 
     'section.motion': 'Движение',
     'section.show': 'Показывать',
+    'section.medium': 'Среда',
 
     'preset.free': 'Вручную',
     'preset.uniform': 'Равномерное',
     'preset.kink': 'Стоп и разгон',
     'preset.harmonic': 'Колебания',
     'preset.circular': 'Окружность',
+    'preset.cherenkov': 'Вавилов — Черенков',
 
     'hint.free': 'Тяните в любом месте: заряд притягивается к указателю. Быстрее света он двигаться не может — тяните сильнее и смотрите, что происходит с полем.',
     'hint.uniform': 'Равномерно движущийся заряд не излучает. Поле движется вместе с ним, сжатое к плоскости, перпендикулярной движению. Измените скорость — и изменение побежит наружу со скоростью света.',
     'hint.kink': 'Каждая остановка и каждый разгон посылают наружу оболочку из изломанных силовых линий. Внутри оболочки поле уже соответствует новому движению; снаружи весть о нём ещё не дошла. Эта оболочка и есть излучение.',
     'hint.harmonic': 'Колеблющийся заряд излучает сильнее всего поперёк линии колебаний и совсем не излучает вдоль неё. При малой скорости волны синусоидальны; вблизи скорости света они заостряются в изломы.',
     'hint.circular': 'Заряд на окружности всё время ускоряется, а значит, всё время излучает. При большой скорости излучение собирается в узкий луч, направленный вперёд и обегающий круг, как луч маяка: это синхротронное излучение.',
+    'hint.cherenkov': 'В среде свет медленнее c, и заряд может его обогнать. Посылаемые им волны складываются на конусе позади него, как звук позади сверхзвукового самолёта: это излучение Вавилова — Черенкова. Уменьшите скорость ниже c/n — и конус исчезнет. Не убирая среду, попробуйте и другие движения.',
 
     'param.beta': 'Скорость, v/c',
     'param.beta.harmonic': 'Наибольшая скорость, v/c',
@@ -150,6 +170,13 @@ export const STRINGS = {
     'charge': 'Заряд',
     'charge.plus': 'положительный',
     'charge.minus': 'отрицательный',
+
+    'medium.n': 'Показатель преломления, n',
+    'medium.vacuum': 'вакуум',
+    'medium.water': 'вода',
+    'medium.glass': 'стекло',
+    'medium.diamond': 'алмаз',
+    'medium.note': 'Один и тот же n на всех частотах: среда без дисперсии.',
 
     'time.play': 'Пуск',
     'time.pause': 'Пауза',
@@ -177,6 +204,10 @@ export const STRINGS = {
     'readout.lambda': 'Длина волны',
     'readout.slow': 'Время замедлено',
     'readout.slow.value': 'в {x} раз',
+    'readout.cm': 'Свет в среде',
+    'readout.nbeta': 'Заряд по отношению к нему, nβ',
+    'readout.angle': 'Угол излучения',
+    'readout.photons': 'Видимых фотонов на см пути',
 
     'scale.label': 'Одна клетка сетки —',
     'particle': 'Частица',
@@ -186,7 +217,7 @@ export const STRINGS = {
     'units.si': 'СИ',
     'units.gauss': 'Гауссовы',
 
-    'pattern.hint': 'Как мощность, излучаемая в данный момент, распределена по направлениям в плоскости. Стрелка — скорость.',
+    'pattern.hint': 'Как мощность, излучаемая в данный момент, распределена по направлениям в плоскости. Стрелка — скорость. При движении быстрее света в среде вся она уходит вдоль двух лучей.',
     'pattern.none': 'Нет ускорения — нет излучения.',
 
     'probe.show': 'Поставить зонд в поле',
@@ -203,12 +234,15 @@ export const STRINGS = {
     'f.larmor': 'При малой скорости (Лармор)',
     'f.dipole': 'При малой скорости, под углом θ к линии колебаний',
     'f.circle': 'На окружности радиуса r',
+    'f.medium': 'В среде с показателем преломления n поле то же, но с c/n вместо c и n²ε₀ вместо ε₀. В гауссовых единицах: c/n вместо c и q/n² вместо q.',
+    'f.cone': 'Быстрее света в среде: излучение уходит под углом θ к скорости',
+    'f.franktamm': 'Энергия, излучаемая на единицу пути и на единицу частоты (Франк и Тамм)',
 
     'unit.m': 'м', 'unit.s': 'с', 'unit.m/s': 'м/с', 'unit.m/s2': 'м/с²', 'unit.V/m': 'В/м', 'unit.T': 'Тл',
     'unit.W': 'Вт', 'unit.Hz': 'Гц', 'unit.eV': 'эВ', 'unit.cm': 'см', 'unit.cm/s': 'см/с', 'unit.cm/s2': 'см/с²',
     'unit.statV/cm': 'статВ/см', 'unit.G': 'Гс', 'unit.erg/s': 'эрг/с',
 
-    'note.nolines': 'Выше скорости света в среде силовых линий нет.',
+    'note.nolines': 'Заряд движется или недавно двигался быстрее света в среде. Силовые линии тогда не рисуются, а поле в цвете показано сглаженным на несколько пикселей: при одном и том же n на всех частотах истинный фронт ударной волны бесконечно тонок и бесконечно силён.',
     'note.nomap': 'В этом браузере нет WebGL 2, поэтому показать поле в цвете нельзя.',
   },
 };

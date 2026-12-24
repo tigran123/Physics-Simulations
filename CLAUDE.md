@@ -27,7 +27,9 @@ home page that lists the simulators, and one folder per simulator. `emrad/` is t
 `npm run check` is the one that catches a shader that has drifted from the JavaScript it
 copies: `emrad/js/render/shaders.js` is `physics/retarded.js` and `physics/field.js` over
 again in GLSL, and `FieldMap.selftest()` compares the two at 2,500 points. A change to
-either side is not done until it passes. In the shader, never differentiate a position:
+either side is not done until it passes. There are two shaders, the exact field and the
+history integral (for a charge faster than light in a medium), and the check covers both.
+In the shader, never differentiate a position:
 32-bit floats over a step of 1/64 turn rounding into a false acceleration (the comment on
 `between()` has the story).
 

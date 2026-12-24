@@ -120,23 +120,71 @@ test('the history integral tends to the exact field as its bell narrows', () => 
 
 test('Cherenkov: faster than light in the medium, the known field inside the cone and none outside', () => {
   // Units of the medium here (cm = 1): the charge at 1.5 along x, at the origin at t = 0.
-  const beta = 1.5, hstep = 1 / 512, sigma = 0.01;
+  const beta = 1.5, hstep = 1 / 512;
   const hist = fillHistory(new History(24000, hstep), uniform(beta, 0), -45, 0);
   const e = new Float64Array(3);
   // Inside the cone E = −2(β² − 1) R / s³, s² = x² − (β² − 1) y²: toward the charge.
-  for (const [x, y] of [[-4, 0.5], [-4, 1.5], [-3, 0], [-5, 2.5], [-2, 0.8], [-6, -3]]) {
+  // The integral gives that field smoothed, so the misfit falls fourfold when the bell is
+  // halved, and to little.
+  const inside = [[-4, 0.5], [-4, 1.5], [-3, 0], [-5, 2.5], [-2, 0.8], [-6, -3]];
+  const misfit = (sigma) => Math.max(...inside.map(([x, y]) => {
     const s2 = x * x - (beta * beta - 1) * y * y;
     assert.ok(s2 > 0);
     const k = -2 * (beta * beta - 1) / Math.pow(s2, 1.5);
     fieldIntegral(hist, 1, x, y, 0, sigma, e);
-    const scale = Math.abs(k) * Math.hypot(x, y);
-    near(e[0], k * x, 2e-3 * scale, `Ex at (${x}, ${y})`);
-    near(e[1], k * y, 2e-3 * scale, `Ey at (${x}, ${y})`);
-  }
+    return Math.hypot(e[0] - k * x, e[1] - k * y) / (Math.abs(k) * Math.hypot(x, y));
+  }));
+  const wide = misfit(0.06), narrow = misfit(0.03);
+  assert.ok(narrow < wide / 3, `not falling fourfold: ${wide}, ${narrow}`);
+  assert.ok(narrow < 5e-3, `misfit inside the cone: ${narrow}`);
+  // Outside, nothing at all: the bell has an end, and the cone is farther off than that.
   for (const [x, y] of [[1, 0.5], [3, 0], [-2, 4], [-1, 2], [0, 3], [-4, 5]]) {
-    fieldIntegral(hist, 1, x, y, 0, sigma, e);
-    near(Math.hypot(e[0], e[1]), 0, 1e-12, `outside the cone at (${x}, ${y})`);
+    fieldIntegral(hist, 1, x, y, 0, 0.03, e);
+    assert.equal(Math.hypot(e[0], e[1]), 0, `outside the cone at (${x}, ${y})`);
   }
+});
+
+test('the history integral skips what cannot matter and loses nothing by it', () => {
+  // The same sum taken the slow way, every sample, against the one that skips blocks.
+  const hist = fillHistory(new History(4096, 1 / 64), lissajous, 0, 60);
+  const cm = 1 / 1.33, sigma = 0.12, t = hist.tLast, w = Math.sqrt(11) * sigma;
+  const e = new Float64Array(3);
+  for (const [px, py] of [[0.2, 0.1], [3, 1], [-7, 4], [12, -9], [0.56, 0.31]]) {
+    let ex = 0, ey = 0, bz = 0;
+    for (let j = 0; j < hist.n; j++) {
+      const o = hist.slotOf(j) * 6, b = hist.buf;
+      const rx = px - b[o], ry = py - b[o + 1], R = Math.hypot(rx, ry);
+      const q = (t - hist.timeOf(j) - R / cm) / w, p = 1 - q * q;
+      if (p <= 0) continue;
+      const g = p ** 4, gp = -8 * q * p ** 3 / w;
+      const nx = rx / R, ny = ry / R, bx = b[o + 2] / cm, by = b[o + 3] / cm;
+      ex += g * nx / (R * R) + gp * (nx - bx) / (cm * R);
+      ey += g * ny / (R * R) + gp * (ny - by) / (cm * R);
+      bz += (g / (R * R) + gp / (cm * R)) * (bx * ny - by * nx);
+    }
+    const norm = cm * cm * hist.h * 315 / (256 * w);
+    fieldIntegral(hist, cm, px, py, t, sigma, e);
+    // (the point 0.2, 0.1 is nearer the charge than the bell is wide: there the function
+    // also counts the charge carried on past the newest sample, which this sum does not)
+    if (Math.hypot(px, py) < 1) continue;
+    near(e[0], norm * ex, 1e-12 * Math.abs(norm * ex) + 1e-15, `Ex at (${px}, ${py})`);
+    near(e[1], norm * ey, 1e-12 * Math.abs(norm * ey) + 1e-15, `Ey at (${px}, ${py})`);
+    near(e[2], norm * bz, 1e-12 * Math.abs(norm * bz) + 1e-15, `B at (${px}, ${py})`);
+  }
+});
+
+test('in a medium, below its light speed, the history integral is the exact field smoothed', () => {
+  const cm = 1 / 1.15;
+  const hist = fillHistory(new History(8192, 1 / 256), lissajous, 20, 50);
+  const e = new Float64Array(3);
+  let worst = 0;
+  for (const [px, py] of [[3, 1], [-4, 2.5], [1.5, -5], [6, 6]]) {
+    fieldLW(hist, cm, px, py, 50, out);
+    fieldIntegral(hist, cm, px, py, 50, 0.03, e);
+    const ex = out[EVX] + out[ERX], ey = out[EVY] + out[ERY], bz = out[BV] + out[BR];
+    worst = Math.max(worst, Math.hypot(e[0] - ex, e[1] - ey) / Math.hypot(ex, ey), Math.abs(e[2] - bz) / Math.hypot(ex, ey));
+  }
+  assert.ok(worst < 0.03, `greatest misfit: ${worst}`);
 });
 
 test('Liénard\'s power: Larmor\'s at low speed, γ⁶ along the motion and γ⁴ across it', () => {
@@ -144,4 +192,7 @@ test('Liénard\'s power: Larmor\'s at low speed, γ⁶ along the motion and γ�
   const g = 1 / Math.sqrt(1 - 0.64);
   near(radiatedPower(0.8, 0, 1, 0), (2 / 3) * g ** 6, 1e-12, 'a along v');
   near(radiatedPower(0.8, 0, 0, 1), (2 / 3) * g ** 4, 1e-12, 'a across v');
+  // In a medium a slow charge radiates n times as much; a charge faster than its light has no such number.
+  near(radiatedPower(0, 0, 0.3, 0.4, 1 / 1.5), 1.5 * (2 / 3) * 0.25, 1e-15, 'Larmor in glass');
+  assert.ok(Number.isNaN(radiatedPower(0.8, 0, 0, 1, 1 / 1.5)));
 });

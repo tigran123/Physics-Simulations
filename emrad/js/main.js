@@ -24,7 +24,16 @@ const sim = {
   hist,
   lines: new FieldLines(hist),
   view: new View(),
-  cm: 1,                     // the speed of light in the medium; 1 is vacuum
+  n: 1,                      // the medium's refractive index; 1 is vacuum
+  cm: 1,                     // the speed of light in it, 1/n
+  // Whether the exact field and its lines can be drawn: they can unless the charge is,
+  // or lately was, faster than cm.  If it lately was, they can again from sample `from`
+  // on, once the news of everything before that has left the screen.  Otherwise the
+  // field is the history integral's, smoothed over the time `sigma`.
+  exact: true,
+  from: 0,
+  sigma: 0.1,
+  taper: 128,
   sign: 1,
   preset: 'free',
   params: Object.fromEntries(PRESET_IDS.map((id) => [id, defaults(id)])),
@@ -82,6 +91,7 @@ function readAddress() {
     if (q.has(name) && Number.isFinite(v)) sim.params[sim.preset][name] = Math.min(def.max, Math.max(def.min, v));
   }
   sim.show.follow = !!PRESETS[sim.preset].follow;
+  Object.assign(sim.show, PRESETS[sim.preset].show);
   const flag = (name, into) => { if (q.has(name)) sim.show[into] = q.get(name) !== '0'; };
   flag('lines', 'lines'); flag('fronts', 'fronts'); flag('grid', 'grid'); flag('follow', 'follow');
   flag('arrows', 'arrows');
@@ -91,6 +101,9 @@ function readAddress() {
   const count = Number(q.get('count'));
   if (count >= 4 && count <= 64) sim.show.count = 2 * Math.round(count / 2);
   if (q.get('sign') === '-1') sim.sign = -1;
+  const n = Number(q.get('n'));
+  if (q.has('n') && n >= 1 && n <= N_MAX) setMedium(n);
+  else if (PRESETS[sim.preset].medium) setMedium(PRESETS[sim.preset].medium);
   const rate = Number(q.get('rate'));
   if (rate >= 0.25 && rate <= 8) sim.rate = rate;
   if (q.get('paused') === '1') sim.paused = true;
@@ -118,12 +131,14 @@ function writeAddress() {
     q.set('preset', sim.preset);
     for (const [name, v] of Object.entries(sim.params[sim.preset])) q.set(name, String(v));
     if (sim.sign < 0) q.set('sign', '-1');
+    if (sim.n !== (PRESETS[sim.preset].medium || 1)) q.set('n', String(sim.n));
+    const usual = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, ...PRESETS[sim.preset].show };
     if (!sim.show.lines) q.set('lines', '0');
     if (sim.show.count !== 24) q.set('count', String(sim.show.count));
-    if (sim.show.map !== 'rad') q.set('map', sim.show.map);
+    if (sim.show.map !== usual.map) q.set('map', sim.show.map);
     if (sim.show.gain !== 0) q.set('gain', String(sim.show.gain));
     if (sim.show.arrows) q.set('arrows', '1');
-    if (sim.show.fronts) q.set('fronts', '1');
+    if (sim.show.fronts !== usual.fronts) q.set('fronts', sim.show.fronts ? '1' : '0');
     if (!sim.show.grid) q.set('grid', '0');
     if (sim.show.follow !== !!PRESETS[sim.preset].follow) q.set('follow', sim.show.follow ? '1' : '0');
     if (sim.rate !== RATE) q.set('rate', String(sim.rate));
@@ -139,6 +154,47 @@ function writeAddress() {
   }, 300);
 }
 
+// ---------------------------------------------------------------- the medium
+
+const N_MAX = 2.5;
+
+function setMedium(n) {
+  sim.n = n;
+  sim.cm = 1 / n;
+  sigma();
+}
+
+/**
+ * The history integral's smoothing time: what light takes over five pixels of the screen,
+ * or over two and a half of the coarser grid the map is drawn on if that is more (a
+ * shock front thinner than the grid would come out as a staircase), and never less than
+ * the history's own step allows (field.js says why).
+ */
+function sigma() {
+  const pixels = Math.max(5, 2.5 * map.coarse);
+  sim.sigma = Math.max(pixels / (sim.view.scale * sim.cm), 2.5 * (1 + 1 / sim.cm) * STEP);
+}
+
+/**
+ * Settles whether the exact field can be drawn (see `exact` in sim).  A sample is done
+ * with when the light it sent has passed every corner of the screen.
+ */
+function exactness() {
+  const { view, cm } = sim, last = sim.lines.fastSerial - hist.first;       // the newest too-fast sample
+  sim.from = 0; sim.exact = true;
+  if (last < 0) return;
+  sim.exact = false;
+  if (last >= hist.n - 2) return;
+  const b = hist.buf, corners = [view.left, view.bottom, view.right, view.bottom, view.left, view.top, view.right, view.top];
+  for (let j = 0; j <= last + 1; j++) {
+    const o = hist.slotOf(j) * 6, reach = cm * (hist.n - 1 - j) * hist.h;
+    for (let c = 0; c < 8; c += 2) {
+      if (Math.hypot(corners[c] - b[o], corners[c + 1] - b[o + 1]) > reach) return;
+    }
+  }
+  sim.from = last + 1; sim.exact = true;
+}
+
 // ---------------------------------------------------------------- the motion
 
 /** Begins the motion in force from its beginning. */
@@ -150,6 +206,7 @@ function start() {
   sim.view.cx = 0; sim.view.cy = 0;
   probe.clear();
   camera();
+  exactness();
 }
 
 function stepOnce() {
@@ -187,7 +244,7 @@ function camera() {
 
 // ----------------------------------------------------------------- the clock
 
-let last = 0, owed = 0;
+let last = 0, owed = 0, before = 0, wasExact = true;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
@@ -199,6 +256,11 @@ function frame(now) {
     for (let i = 0; i < steps; i++) stepOnce();
   }
   camera();
+  exactness();
+  if (sim.exact !== wasExact) { wasExact = sim.exact; controls.refresh(); }
+  map.tune(now - before);
+  before = now;
+  sigma();
   map.draw(sim);
   painter.draw(sim);
   const o = hist.slotOf(hist.n - 1) * 6;
@@ -227,8 +289,8 @@ function layout() {
   }
   view.offX = (left + right) / 2 - view.w / 2;
   view.offY = (top + bottom) / 2 - view.h / 2;
+  sigma();
   painter.resize(view);
-  map.resize(view);
 }
 window.addEventListener('resize', layout);
 
@@ -276,6 +338,10 @@ const act = {
     if (id === sim.preset) return;
     sim.preset = id;
     sim.show.follow = !!PRESETS[id].follow;
+    // A motion may bring a medium with it, and things worth seeing in it; it does not
+    // take away a medium already chosen.
+    if (PRESETS[id].medium && sim.n === 1) setMedium(PRESETS[id].medium);
+    Object.assign(sim.show, PRESETS[id].show);
     start();
     controls.buildParams();
     controls.refresh();
@@ -289,10 +355,20 @@ const act = {
       sim.motion.start(hist, sim.t, sim.params[sim.preset]);
       sim.lines.seed(sim.cm);
       probe.clear();
+      exactness();
     }
     writeAddress();
   },
   sign(s) { sim.sign = s; probe.clear(); controls.refresh(); writeAddress(); },
+  medium(n) {
+    setMedium(n);
+    sim.lines.seed(sim.cm);          // the same motion, against another light speed
+    probe.clear();
+    exactness();
+    controls.refresh();
+    physicsPanel.refresh();
+    writeAddress();
+  },
   show(name, on) { sim.show[name] = on; controls.refresh(); writeAddress(); },
   count(n) { sim.show.count = n; controls.refresh(); writeAddress(); },
   rate(r) { sim.rate = r; controls.refresh(); writeAddress(); },

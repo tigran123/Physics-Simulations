@@ -167,6 +167,8 @@ select {
   font-size: 0.86rem;
   cursor: pointer;
 }
+.presets.four { grid-template-columns: repeat(4, 1fr); gap: 0.25rem; }
+.presets.four button { font-size: 0.74rem; padding: 0.3rem 0.1rem; }
 .presets button:hover { border-color: var(--accent); }
 .presets button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1a1300; font-weight: 600; }
 .hint { margin: 0.7rem 0 0.4rem; font-size: 0.82rem; line-height: 1.45; color: var(--muted); -webkit-user-select: text; user-select: text; }

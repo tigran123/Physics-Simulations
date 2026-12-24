@@ -8,7 +8,10 @@ import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
 const $ = (id) => document.getElementById(id);
-const ROWS = ['v', 'gamma', 'energy', 'accel', 'power', 'freq', 'lambda', 'slow'];
+const ROWS = ['v', 'gamma', 'energy', 'accel', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'angle', 'photons', 'slow'];
+// Photons of visible light (400 to 700 nm) a particle of charge e sends out per
+// centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
+const PHOTONS_PER_CM = (2 * Math.PI / 137.035999) * (1 / 400e-7 - 1 / 700e-7);
 
 export class PhysicsPanel {
   /** act: { units(system), particle(id), scale(exponent), probe(on) } */
@@ -71,7 +74,7 @@ export class PhysicsPanel {
     for (const b of $('particle').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.particle === sim.particle));
     $('show-probe').checked = sim.probeOn;
     $('probe-box').hidden = !sim.probeOn;
-    showFormulae($('formulae'), sim.preset, sim.units, this.t);
+    showFormulae($('formulae'), sim.preset, sim.units, this.t, sim.n > 1);
     this.frame = 0;
     this.update();
   }
@@ -92,7 +95,22 @@ export class PhysicsPanel {
     value.gamma.textContent = sig(1 / Math.sqrt(1 - v * v), lang, 4);
     value.energy.textContent = quantity(kineticEV(sim.particle, v), this.unit('eV'), lang);
     value.accel.textContent = quantity(a * s.accel, this.unit(u.accel), lang, { prefix: false });
-    value.power.textContent = this.q(radiatedPower(vx, vy, ax, ay) * s.power, u.power);
+    // In a medium, above its light speed, Liénard's formula has nothing to say.
+    const power = radiatedPower(vx, vy, ax, ay, sim.cm);
+    value.power.parentElement.hidden = Number.isNaN(power);
+    if (!Number.isNaN(power)) value.power.textContent = this.q(power * s.power, u.power);
+    const medium = sim.n > 1, nb = v * sim.n;
+    value.cm.parentElement.hidden = value.nbeta.parentElement.hidden = !medium;
+    value.angle.parentElement.hidden = value.photons.parentElement.hidden = !(medium && nb > 1);
+    if (medium) {
+      value.cm.textContent = `c/n = ${sig(sim.cm, lang)} c`;
+      value.nbeta.textContent = sig(nb, lang);
+      if (nb > 1) {
+        const cos = 1 / nb;
+        value.angle.textContent = `${sig((Math.acos(cos) * 180) / Math.PI, lang)}°`;
+        value.photons.textContent = sig(PHOTONS_PER_CM * (1 - cos * cos), lang);
+      }
+    }
     // What repeats has a frequency, and its waves a length.
     const om = sim.motion.om;
     value.freq.parentElement.hidden = value.lambda.parentElement.hidden = !om;

@@ -47,6 +47,20 @@
     </div>
   </section>
   <section>
+    <h2 data-i18n="section.medium"></h2>
+    <div class="slider">
+      <label for="medium" data-i18n="medium.n"></label><output id="medium-out"></output>
+      <input type="range" id="medium" min="1" max="2.5" step="0.01">
+    </div>
+    <div class="presets four" id="media" role="group">
+      <button type="button" data-n="1" data-i18n="medium.vacuum"></button>
+      <button type="button" data-n="1.33" data-i18n="medium.water"></button>
+      <button type="button" data-n="1.5" data-i18n="medium.glass"></button>
+      <button type="button" data-n="2.42" data-i18n="medium.diamond"></button>
+    </div>
+    <p class="hint" id="medium-note" data-i18n="note.nolines" hidden></p>
+  </section>
+  <section>
     <h2 data-i18n="section.show"></h2>
     <label class="check"><input type="checkbox" id="show-lines"><span data-i18n="show.lines"></span></label>
     <div class="slider" id="count-row">

@@ -15,10 +15,24 @@ import { DraggedCharge } from './dynamics.js';
 
 const TWO_PI = 2 * Math.PI;
 
+// Every motion fills the whole history at its start, even with a charge that has only
+// stood still.  The exact field does not need it (before the oldest sample it takes the
+// motion as uniform), but the history integral of field.js knows no more of the past
+// than the history holds.
+function atRest(hist, t, x, y) {
+  const n = hist.cap;
+  hist.reset(t - (n - 1) * hist.h);
+  for (let i = 0; i < n; i++) hist.push(x, y, 0, 0, 0, 0);
+}
+
 /** What each motion can be told, with its range and where it starts. */
 export const PRESETS = {
   free:     { params: {} },
   uniform:  { params: { beta: { min: 0, max: 0.99, step: 0.01, def: 0.8 } }, follow: true },
+  // Uniform motion again, in a medium where it is faster than light: see main.js for
+  // what choosing it sets besides the motion.
+  cherenkov: { params: { beta: { min: 0, max: 0.99, step: 0.01, def: 0.95 } }, follow: true,
+               medium: 1.33, show: { fronts: true, map: 'b' } },
   kink:     { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.6 },
                         tau:  { min: 0.2, max: 3, step: 0.05, def: 0.4 } } },
   harmonic: { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.4 },
@@ -37,7 +51,7 @@ export function defaults(id) {
 
 export function makeMotion(id) {
   switch (id) {
-    case 'uniform': return new Cruise(false);
+    case 'uniform': case 'cherenkov': return new Cruise(false);
     case 'kink': return new Cruise(true);
     case 'harmonic': return new Harmonic();
     case 'circular': return new Circular();
@@ -53,9 +67,7 @@ class Free {
   }
   start(hist, t, p, at = [0, 0]) {
     this.charge.place(at[0], at[1]);
-    hist.reset(t - hist.h);
-    hist.push(at[0], at[1], 0, 0, 0, 0);
-    hist.push(at[0], at[1], 0, 0, 0, 0);
+    atRest(hist, t, at[0], at[1]);
   }
   /** Where the pointer wants the charge. */
   pull(x, y) { this.charge.tx = x; this.charge.ty = y; }
@@ -90,14 +102,12 @@ class Cruise {
     this.clock = 0; this.etaDot = 0;
     if (this.shuttle) {
       this.x = -Cruise.HALF; this.eta = 0;
-      hist.reset(t - hist.h);
-      hist.push(this.x, 0, 0, 0, 0, 0);
-      hist.push(this.x, 0, 0, 0, 0, 0);
+      atRest(hist, t, this.x, 0);
     } else {
       this.x = 0; this.eta = Math.atanh(p.beta);
-      hist.reset(t - hist.h);
-      hist.push(-p.beta * hist.h, 0, p.beta, 0, 0, 0);
-      hist.push(0, 0, p.beta, 0, 0, 0);
+      const n = hist.cap;
+      hist.reset(t - (n - 1) * hist.h);
+      for (let i = 0; i < n; i++) hist.push(p.beta * (i - (n - 1)) * hist.h, 0, p.beta, 0, 0, 0);
     }
   }
   wanted(p) {

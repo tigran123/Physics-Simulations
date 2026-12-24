@@ -3,7 +3,7 @@
 
 import { FieldLines } from '../physics/lines.js';
 import { VX, VY } from '../physics/trajectory.js';
-import { fieldLW, EVX, EVY, ERX, ERY } from '../physics/field.js';
+import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY } from '../physics/field.js';
 
 const COLOR = {
   line: 'rgba(255, 207, 92, 0.9)',
@@ -11,6 +11,7 @@ const COLOR = {
   lineOnMap: 'rgba(255, 246, 222, 0.88)',     // over the coloured map amber is lost on red
   arrowOnMap: 'rgba(255, 250, 235, 1)',
   front: 'rgba(120, 205, 255, 0.34)',
+  cone: 'rgba(150, 225, 255, 0.85)',
   grid: 'rgba(255, 255, 255, 0.045)',
   gridMajor: 'rgba(255, 255, 255, 0.10)',
   plus: '#ff5a4e',
@@ -45,8 +46,9 @@ export class Painter {
     ctx.clearRect(0, 0, view.w, view.h);
     if (sim.show.grid) this.grid(view);
     if (sim.show.fronts) this.fronts(sim);
-    if (sim.show.arrows && sim.lines.valid) this.needles(sim);
-    if (sim.show.lines && sim.lines.valid) this.lines(sim);
+    if (sim.show.arrows) this.needles(sim);
+    if (sim.show.lines && sim.exact) this.lines(sim);
+    this.cone(sim);
     if (sim.pull) this.pull(sim);
     this.charge(sim);
     if (sim.full) {
@@ -141,7 +143,11 @@ export class Painter {
     // Near the charge every sample is a vertex; farther out, every few, about 2 px apart.
     const stride = Math.max(1, Math.round(2 / (cm * hist.h * view.scale)));
     const far = 3 * view.diag;
-    const o0 = hist.head * 6;
+    // The oldest sample the lines may use: the oldest held, unless the charge was lately
+    // faster than light in the medium, and then the first since.  That one's points are
+    // off the screen by now (main.js waits for it), so the lines simply end there.
+    const j0 = sim.from;
+    const o0 = hist.slotOf(j0) * 6;
     const b0x = hist.buf[o0 + VX] / cm, b0y = hist.buf[o0 + VY] / cm;
 
     ctx.beginPath();
@@ -168,12 +174,12 @@ export class Painter {
           ctx.lineTo(sx, sy);
         }
         prev = code; prevJ = j; px = sx; py = sy;
-        if (j === 0) break;
-        j = Math.max(0, j - (n - 1 - j < 96 ? 1 : stride));
+        if (j === j0) break;
+        j = Math.max(j0, j - (n - 1 - j < 96 ? 1 : stride));
       }
       // Beyond the oldest sample the motion was uniform, and the line runs straight on
       // along n̂ − β.  (p still holds the oldest point.)
-      if (prev === 0) {
+      if (prev === 0 && j0 === 0) {
         lines.direction(cx, cy, 0, cm, q);
         const dx = q[0] - b0x, dy = q[1] - b0y, d = Math.hypot(dx, dy);
         if (d > 1e-9) ctx.lineTo(view.sx(p[0] + far * dx / d), view.sy(p[1] + far * dy / d));
@@ -203,8 +209,14 @@ export class Painter {
     for (let x = Math.ceil(view.left / gap) * gap; x <= view.right; x += gap) {
       for (let y = Math.ceil(view.bottom / gap) * gap; y <= view.top; y += gap) {
         if (Math.hypot(x - qx, y - qy) < 0.3 * gap) continue;
-        fieldLW(hist, cm, x, y, t, f);
-        const ex = sim.sign * (f[EVX] + f[ERX]), ey = sim.sign * (f[EVY] + f[ERY]);
+        let ex, ey;
+        if (sim.exact) {
+          fieldLW(hist, cm, x, y, t, f, sim.from);
+          ex = sim.sign * (f[EVX] + f[ERX]); ey = sim.sign * (f[EVY] + f[ERY]);
+        } else {
+          fieldIntegral(hist, cm, x, y, t, sim.sigma, f, sim.taper);
+          ex = sim.sign * f[0]; ey = sim.sign * f[1];
+        }
         const e = Math.hypot(ex, ey);
         if (!(e > 0)) continue;
         const ux = (ex / e) * half, uy = (-ey / e) * half;         // screen y is down
@@ -247,7 +259,8 @@ export class Painter {
         let x, y, tx, ty;
         const back = Math.round(reach / (cm * hist.h));
         const j = n - 1 - back;
-        if (j >= 1) {
+        if (j < 1 && sim.from > 0) break;
+        if (j >= Math.max(1, sim.from + 1)) {
           lines.point(cx, cy, j + 1, t, cm, q);
           const ax = q[0], ay = q[1];
           lines.point(cx, cy, j - 1, t, cm, q);
@@ -277,6 +290,31 @@ export class Painter {
     }
     ctx.fillStyle = color;
     ctx.fill();
+  }
+
+  /**
+   * Faster than light in the medium: the cone the charge trails, drawn where it would be
+   * if the charge had always moved as it moves now.  sin(half-angle) = cm/v.
+   */
+  cone(sim) {
+    const { hist, view, cm } = sim, ctx = this.ctx;
+    const o = hist.slotOf(hist.n - 1) * 6, b = hist.buf;
+    const vx = b[o + VX], vy = b[o + VY], v = Math.hypot(vx, vy);
+    if (!(v > cm * 1.0005)) return;
+    const sin = cm / v, cos = Math.sqrt(1 - sin * sin);
+    const x = view.sx(b[o]), y = view.sy(b[o + 1]);
+    const ux = -vx / v, uy = vy / v;                     // backward along the track, on the screen
+    const len = view.diag * view.scale;
+    ctx.beginPath();
+    for (const side of [1, -1]) {
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len * (ux * cos - side * uy * sin), y + len * (uy * cos + side * ux * sin));
+    }
+    ctx.setLineDash([7, 6]);
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = COLOR.cone;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   /** While the charge is being dragged: a thread to where it is being pulled. */

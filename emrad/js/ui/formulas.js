@@ -79,16 +79,31 @@ function circle(system) {
     : frac(row(mn('2'), sup(mi('q'), mn('2')), mi('c')), mn('3')), rest);
 }
 
+function cone() {
+  return math(mi('cos'), mi('θ'), mo('='), frac(mn('1'), row(mi('n'), mi('β'))));
+}
+
+function frankTamm(system) {
+  const bracket = paren(mn('1'), mo('−'), frac(mn('1'), row(sup(mi('n'), mn('2')), sup(mi('β'), mn('2')))));
+  const left = frac(row(sup(mi('d'), mn('2')), mi('W')), row(mi('d'), mi('x'), mi('d'), mi('ω')));
+  const q2 = sup(mi('q'), mn('2')), c2 = sup(mi('c'), mn('2'));
+  return math(left, mo('='), system === 'si' ? frac(q2, row(mn('4'), mi('π'), eps0, c2)) : frac(q2, c2), mi('ω'), bracket);
+}
+
 const OWN = {
   free: [['f.larmor', larmor]],
   uniform: [['f.uniform', uniform]],
+  cherenkov: [],
   kink: [['f.larmor', larmor]],
   harmonic: [['f.dipole', dipole]],
   circular: [['f.circle', circle]],
 };
 
-/** Fills `box` with the formulae for the motion in force, in the chosen system of units. */
-export function showFormulae(box, preset, system, t) {
+/**
+ * Fills `box` with the formulae for the motion in force, in the chosen system of units;
+ * `medium` adds what a refractive index changes.
+ */
+export function showFormulae(box, preset, system, t, medium = false) {
   const caption = (key) => `<p class="f-caption">${t(key)}</p>`;
   const [sum, vel, rad, rest] = field(system);
   const parts = [
@@ -99,5 +114,9 @@ export function showFormulae(box, preset, system, t) {
     caption('f.power'), power(system),
   ];
   for (const [key, make] of OWN[preset] || []) parts.push(caption(key), make(system));
+  if (medium) {
+    parts.splice(9, 0, `<p class="f-note">${t('f.medium')}</p>`);          // after the field, before the power
+    parts.push(caption('f.cone'), cone(), caption('f.franktamm'), frankTamm(system));
+  }
   box.innerHTML = parts.join('');
 }
