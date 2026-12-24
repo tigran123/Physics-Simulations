@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Physics Simulations</title>
 <meta name="description" content="Interactive physics simulations that run in the browser.">
+<meta name="theme-color" content="#f6f7f9">
+<script src="shared/theme-early.js"></script>
 <link rel="icon" href="shared/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="shared/site.css">
 <script type="module" src="home.js"></script>
@@ -13,7 +15,10 @@
 <main class="home">
   <header>
     <h1 data-i18n="title">Physics Simulations</h1>
-    <div id="lang"></div>
+    <div class="switches">
+      <div id="theme"></div>
+      <div id="lang"></div>
+    </div>
   </header>
   <p class="tagline" data-i18n="tagline"></p>
   <ul class="cards" id="cards"></ul>

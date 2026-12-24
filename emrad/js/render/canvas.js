@@ -4,20 +4,7 @@
 import { FieldLines } from '../physics/lines.js';
 import { VX, VY } from '../physics/trajectory.js';
 import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY } from '../physics/field.js';
-
-const COLOR = {
-  line: 'rgba(255, 207, 92, 0.9)',
-  arrow: 'rgba(255, 221, 140, 1)',
-  lineOnMap: 'rgba(255, 246, 222, 0.88)',     // over the coloured map amber is lost on red
-  arrowOnMap: 'rgba(255, 250, 235, 1)',
-  front: 'rgba(120, 205, 255, 0.34)',
-  cone: 'rgba(150, 225, 255, 0.85)',
-  grid: 'rgba(255, 255, 255, 0.045)',
-  gridMajor: 'rgba(255, 255, 255, 0.10)',
-  plus: '#ff5a4e',
-  minus: '#4da3ff',
-  pull: 'rgba(255, 255, 255, 0.35)',
-};
+import { PALETTE } from './palette.js';
 
 const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
 const FRONT_EVERY = 1;                        // a wavefront is sent out every so often, in time units
@@ -42,6 +29,7 @@ export class Painter {
 
   draw(sim) {
     const { view } = sim, ctx = this.ctx;
+    this.c = PALETTE[sim.theme];
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.clearRect(0, 0, view.w, view.h);
     if (sim.show.grid) this.grid(view);
@@ -66,8 +54,8 @@ export class Painter {
     ctx.arc(x, y, 9, 0, 2 * Math.PI);
     ctx.moveTo(x - 14, y); ctx.lineTo(x - 4, y); ctx.moveTo(x + 4, y); ctx.lineTo(x + 14, y);
     ctx.moveTo(x, y - 14); ctx.lineTo(x, y - 4); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 14);
-    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'; ctx.stroke();
-    ctx.lineWidth = 1.6; ctx.strokeStyle = '#7ee0a8'; ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = this.c.probeEdge; ctx.stroke();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = this.c.probe; ctx.stroke();
   }
 
   /** One grid square's worth of length, with what it is in the reader's units. */
@@ -77,10 +65,10 @@ export class Painter {
     if (x + len > view.w * 0.3) return;                 // no room: a narrow screen
     ctx.beginPath();
     ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5);
-    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(231, 234, 240, 0.85)'; ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = this.c.ink; ctx.stroke();
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillStyle = 'rgba(231, 234, 240, 0.9)';
+    ctx.fillStyle = this.c.ink;
     ctx.fillText(sim.scaleLabel, x + len / 2, y - 7);
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
@@ -101,7 +89,7 @@ export class Painter {
         ctx.moveTo(0, sy); ctx.lineTo(view.w, sy);
       }
       ctx.lineWidth = 1;
-      ctx.strokeStyle = major ? COLOR.gridMajor : COLOR.grid;
+      ctx.strokeStyle = major ? this.c.gridMajor : this.c.grid;
       ctx.stroke();
     }
   }
@@ -129,7 +117,7 @@ export class Painter {
       ctx.arc(sx, sy, sr, 0, 2 * Math.PI);
     }
     ctx.lineWidth = 1;
-    ctx.strokeStyle = COLOR.front;
+    ctx.strokeStyle = this.c.front;
     ctx.stroke();
   }
 
@@ -189,10 +177,10 @@ export class Painter {
     const onMap = sim.mapWorks && sim.show.map !== 'off';
     ctx.lineWidth = 1.3;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = onMap ? COLOR.lineOnMap : COLOR.line;
+    ctx.strokeStyle = onMap ? this.c.lineOnMap : this.c.line;
     ctx.stroke();
 
-    this.arrows(sim, fan, N, b0x, b0y, onMap ? COLOR.arrowOnMap : COLOR.arrow);
+    this.arrows(sim, fan, N, b0x, b0y, onMap ? this.c.arrowOnMap : this.c.arrow);
   }
 
   /**
@@ -234,7 +222,7 @@ export class Painter {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (let level = 0; level < LEVELS; level++) {
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.1 + 0.8 * (level + 0.5) / LEVELS).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(${this.c.needle}, ${(0.1 + 0.8 * (level + 0.5) / LEVELS).toFixed(3)})`;
       ctx.stroke(paths[level]);
     }
     ctx.lineCap = 'butt';
@@ -313,7 +301,7 @@ export class Painter {
     }
     ctx.setLineDash([7, 6]);
     ctx.lineWidth = 1.3;
-    ctx.strokeStyle = COLOR.cone;
+    ctx.strokeStyle = this.c.cone;
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -329,7 +317,7 @@ export class Painter {
     ctx.moveTo(x1 + 7, y1); ctx.arc(x1, y1, 7, 0, 2 * Math.PI);
     ctx.setLineDash([4, 5]);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = COLOR.pull;
+    ctx.strokeStyle = this.c.pull;
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -338,9 +326,9 @@ export class Painter {
   nucleus(sim) {
     const { view } = sim, ctx = this.ctx;
     const x = view.sx(sim.motion.nucleus[0]), y = view.sy(sim.motion.nucleus[1]);
-    ctx.fillStyle = sim.sign > 0 ? COLOR.minus : COLOR.plus;
+    ctx.fillStyle = sim.sign > 0 ? this.c.minus : this.c.plus;
     ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = this.c.probeEdge; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.stroke();
   }
 
@@ -349,7 +337,7 @@ export class Painter {
     if (hist.n === 0) return;
     const o = hist.slotOf(hist.n - 1) * 6;
     const x = view.sx(hist.buf[o]), y = view.sy(hist.buf[o + 1]);
-    const color = sim.sign > 0 ? COLOR.plus : COLOR.minus;
+    const color = sim.sign > 0 ? this.c.plus : this.c.minus;
     const glow = ctx.createRadialGradient(x, y, 0, x, y, 34);
     glow.addColorStop(0, color);
     glow.addColorStop(0.3, color + '99');

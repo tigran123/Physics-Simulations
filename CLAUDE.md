@@ -14,6 +14,13 @@ home page that lists the simulators, and one folder per simulator. `emrad/` is t
 - **Two languages, always.** Every readable text is in a strings table (`strings.js` for
   the home page, `emrad/js/strings.js` for the simulator), in English and in Russian, and
   reaches the page through `shared/i18n.js`. A text added in one language is not done.
+- **Two themes, light by default.** Page colours are the variables at the top of
+  `shared/site.css`, with a `[data-theme="dark"]` override; what a simulator draws on a
+  canvas or in a shader takes its colours from a palette with an entry for each theme
+  (`emrad/js/render/palette.js`), whose `back` must equal `--bg`. No colour is written
+  anywhere else. `shared/theme-early.js` is the one script that is not a module, so that
+  it runs before the first paint. A simulator's card picture comes in both themes:
+  `thumb-light.png`, `thumb-dark.png` (how they are made is in `README.md`).
 - **The physics has no DOM in it.** `emrad/js/physics/` is imported by the browser and by
   Node alike, and every formula in it has a test in `emrad/tests/` against a closed form.
 - The pages do not load from `file://` (ES modules). Serve them: `tools/serve.sh`.

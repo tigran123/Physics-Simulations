@@ -110,5 +110,43 @@ for (const [query, exact] of CASES) {
   }
 }
 
+// The two themes: light unless the reader chose dark; the choice is kept; and what the
+// canvases take for the page's colour is the page's colour.
+for (const path of ['/emrad/?preset=harmonic&panel=0', '/']) {
+  const page = await open(path);
+  const look = `(async () => {
+    const { PALETTE } = await import('/emrad/js/render/palette.js');
+    const theme = document.documentElement.dataset.theme;
+    const page = getComputedStyle(document.body).backgroundColor.match(/[\\d.]+/g).slice(0, 3).map(Number);
+    const back = PALETTE[theme].back.map((x) => Math.round(255 * x));
+    return { theme, page, back, drawn: window.emrad ? window.emrad.sim.theme : theme, kept: localStorage.getItem('theme'),
+      pressed: document.querySelector('#theme button[aria-pressed="true"]').dataset.theme,
+      named: [...document.querySelectorAll('#theme button')].every((b) => b.title && b.getAttribute('aria-label')) };
+  })()`;
+  const judge = (r, want, when) => {
+    if (r.theme !== want || r.drawn !== want || r.pressed !== want) fail(`${path}: ${when}, the theme is ${r.theme}, drawn ${r.drawn}, the switch says ${r.pressed}`);
+    if (r.page.join() !== r.back.join()) fail(`${path}: ${when}, the page is rgb(${r.page}) and the canvases take it for rgb(${r.back})`);
+    if (!r.named) fail(`${path}: the theme switch has a button without a name`);
+  };
+  try {
+    await page.wait(500);
+    const first = await page.eval(look);
+    judge(first, 'light', 'at first');
+    if (first.kept !== null) fail(`${path}: a theme was stored before any was chosen`);
+    await page.eval(`document.querySelector('#theme button[data-theme="dark"]').click()`);
+    await page.wait(300);
+    judge(await page.eval(look), 'dark', 'after the switch');
+    await page.eval(`location.reload()`);
+    await page.wait(900);
+    const again = await page.eval(look);
+    judge(again, 'dark', 'after loading again');
+    if (again.kept !== 'dark') fail(`${path}: the choice of theme was not kept`);
+    for (const e of page.errors) fail(`${path}: ${e}`);
+    console.log(`${('the themes of ' + path).padEnd(64)} light, then dark, and dark is kept`);
+  } finally {
+    await page.close();
+  }
+}
+
 console.log(failed ? `\n${failed} failure(s)` : '\nall good');
 process.exit(failed ? 1 : 0);

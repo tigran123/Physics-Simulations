@@ -35,24 +35,39 @@ uniform float uUnit;     // units of length per pixel
 uniform int uMode;       // 1 radiation, 2 |E|, 3 B, 4 energy flow
 uniform float uGain;
 uniform bool uRaw;       // write the numbers themselves, for the self-test
+uniform vec3 uBack;      // the page's background: the colour of no field
+uniform float uLight;    // 1 on a light page, 0 on a dark one
 out vec4 color;
 
 ivec2 cell(int i) { return ivec2(i & 1023, i >> 10); }
 float age(int i) { return float(uN - 1 - i) * uH; }        // how long ago sample i was
 
-// Black through violet and orange to pale yellow, for a quantity that has no sign.
+// For a quantity that has no sign: from the page's own colour, on a dark page up through
+// violet and orange to pale yellow, on a light one down through yellow and red to
+// purple (no darker: the lines over it are dark).  Either way the stronger the field, the farther from the page.
 vec3 heat(float t) {
   t = clamp(t, 0.0, 1.0);
-  vec3 c = mix(vec3(0.0), vec3(0.21, 0.06, 0.42), smoothstep(0.0, 0.25, t));
+  if (uLight > 0.5) {
+    vec3 c = mix(uBack, vec3(1.0, 0.89, 0.52), smoothstep(0.0, 0.25, t));
+    c = mix(c, vec3(0.97, 0.55, 0.24), smoothstep(0.25, 0.5, t));
+    c = mix(c, vec3(0.76, 0.17, 0.36), smoothstep(0.5, 0.78, t));
+    return mix(c, vec3(0.45, 0.10, 0.48), smoothstep(0.78, 1.0, t));
+  }
+  vec3 c = mix(uBack, vec3(0.21, 0.06, 0.42), smoothstep(0.0, 0.25, t));
   c = mix(c, vec3(0.72, 0.21, 0.45), smoothstep(0.25, 0.5, t));
   c = mix(c, vec3(0.98, 0.56, 0.32), smoothstep(0.5, 0.78, t));
   return mix(c, vec3(1.0, 0.97, 0.78), smoothstep(0.78, 1.0, t));
 }
-// Blue below zero, red above, black at zero.
+// For a quantity with a sign: blue below zero, red above, the page's colour at zero.
 vec3 twoWay(float x) {
   float t = clamp(abs(x), 0.0, 1.0);
+  if (uLight > 0.5) {
+    // A tint on white is harder to see than a glow on black: weak fields get a lift.
+    vec3 base = x > 0.0 ? vec3(0.83, 0.10, 0.08) : vec3(0.05, 0.27, 0.85);
+    return mix(uBack, base, pow(t, 0.72));
+  }
   vec3 base = x > 0.0 ? vec3(0.92, 0.20, 0.13) : vec3(0.10, 0.38, 0.98);
-  return mix(base, vec3(1.0), 0.5 * t * t * t) * t * 0.92;
+  return mix(uBack, mix(base, vec3(1.0), 0.5 * t * t * t) * 0.92, t);
 }
 // Squeezes any size into 0..1: straight at first, then ever slower.
 float tone(float x) { return x / (1.0 + x); }

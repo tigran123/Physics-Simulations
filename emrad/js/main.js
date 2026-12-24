@@ -12,6 +12,7 @@ import { Controls } from './ui/controls.js';
 import { PhysicsPanel } from './ui/readouts.js';
 import { Probe } from './ui/probe.js';
 import { pickLang, translator, applyStrings, langSwitch } from '../../shared/i18n.js';
+import { pickTheme, themeSwitch } from '../../shared/theme.js';
 import { STRINGS } from './strings.js';
 
 const RATE = 3;              // time units per second of the clock on the wall, to start with
@@ -24,6 +25,7 @@ const sim = {
   hist,
   lines: new FieldLines(hist),
   view: new View(),
+  theme: pickTheme(),        // 'light' or 'dark': the palette everything is drawn in
   n: 1,                      // the medium's refractive index; 1 is vacuum
   cm: 1,                     // the speed of light in it, 1/n
   // Whether the exact field and its lines can be drawn: they can unless the charge is,
@@ -58,6 +60,7 @@ const sim = {
 const canvas = document.getElementById('draw');
 const panel = document.getElementById('panel');
 const physics = document.getElementById('physics');
+const topbar = document.querySelector('.topbar');
 const painter = new Painter(canvas);
 const map = new FieldMap(document.getElementById('map'));
 sim.mapWorks = map.ok;
@@ -150,7 +153,7 @@ function writeAddress() {
     if (old.has('particle')) q.set('particle', sim.particle);
     if (old.has('scale')) q.set('scale', String(sim.scale));
     if (sim.probeOn && sim.full) q.set('probe', `${probe.x.toFixed(2)},${probe.y.toFixed(2)}`);
-    for (const name of ['lang', 'paused', 'panel', 'bare']) if (old.has(name)) q.set(name, old.get(name));
+    for (const name of ['lang', 'theme', 'paused', 'panel', 'bare']) if (old.has(name)) q.set(name, old.get(name));
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 300);
 }
@@ -277,6 +280,8 @@ function layout() {
   document.body.classList.toggle('full', sim.full);
   physics.hidden = !sim.full;
   view.resize(window.innerWidth, window.innerHeight, Math.min(window.devicePixelRatio || 1, 2));
+  // The panels hang below the top bar, which on a narrow screen may take two rows.
+  document.documentElement.style.setProperty('--topbar', `${Math.round(topbar.getBoundingClientRect().bottom)}px`);
   // The charge's place is the middle of what the panels leave free.
   let left = 0, right = view.w, top = 0, bottom = view.h;
   for (const el of [panel, physics]) {
@@ -408,6 +413,7 @@ function speak(lang) {
   sim.scaleLabel = physicsPanel.scaleLabel();
 }
 const lang = pickLang();
+themeSwitch(document.getElementById('theme'), sim.theme, (theme) => { sim.theme = theme; });
 langSwitch(document.getElementById('lang'), lang, speak);
 
 layout();

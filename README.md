@@ -27,6 +27,19 @@ JavaScript computes, point by point. `tools/shot.mjs` opens one page, can drag t
 over it and save a screenshot. Both need Node 22 or later and an installed Chrome, and
 nothing else.
 
+## The pictures on the home page
+
+A simulator's card shows the simulator itself, in the theme the reader has chosen, so
+there are two pictures, taken from the running page (`bare=1` leaves the controls out):
+
+    for theme in light dark; do
+      CHROME_FLAGS=--use-angle=gl-egl node tools/shot.mjs \
+        "/emrad/?preset=harmonic&beta=0.6&amp=0.5&bare=1&grid=0&count=24&theme=$theme" \
+        --size 720x450 --wait 2200 --shot emrad/thumb-$theme.png
+    done
+
+Take them again when the look of the simulator changes.
+
 ## Deploying
 
 `deploy/deploy.sh` copies the site to the server with `rsync`. `deploy/README.md` has the

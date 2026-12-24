@@ -2,10 +2,11 @@
 // trace of what it recorded.  It stands still in the lab, as a detector would.
 
 import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY, BV, BR } from '../physics/field.js';
+import { PALETTE } from '../render/palette.js';
 
 const KEPT = 768;                       // samples: twelve time units at the simulator's step
 const W = 250, H = 120;
-const COLORS = { ex: '#ffcf5c', ey: '#7ee0a8', b: '#c9a0ff' };
+
 
 export class Probe {
   constructor(canvas) {
@@ -43,8 +44,8 @@ export class Probe {
   }
 
   /** The trace: Ex, Ey and B against time, the newest at the right. */
-  draw(labels) {
-    const { canvas, ctx } = this;
+  draw(labels, theme) {
+    const { canvas, ctx } = this, col = PALETTE[theme], COLORS = col.trace;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (dpr !== this.dpr) {
       this.dpr = dpr;
@@ -53,7 +54,7 @@ export class Probe {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const mid = H / 2 + 6;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = col.faint;
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, mid + 0.5); ctx.lineTo(W, mid + 0.5); ctx.stroke();
 

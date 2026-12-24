@@ -10,10 +10,11 @@
 
 import { VERTEX, EXACT, INTEGRAL } from './shaders.js';
 import { fieldLW, fieldIntegral, EVX, EVY, ERX, ERY, BV, BR } from '../physics/field.js';
+import { PALETTE } from './palette.js';
 
 export const MAP_MODES = ['off', 'rad', 'e', 'b', 's'];
 const ROW = 1024;
-const COMMON = ['uHist', 'uN', 'uH', 'uCm', 'uSign', 'uCentre', 'uUnit', 'uMode', 'uGain', 'uRaw'];
+const COMMON = ['uHist', 'uN', 'uH', 'uCm', 'uSign', 'uCentre', 'uUnit', 'uMode', 'uGain', 'uRaw', 'uBack', 'uLight'];
 
 export class FieldMap {
   constructor(canvas) {
@@ -115,6 +116,9 @@ export class FieldMap {
     gl.uniform1i(u.uMode, Math.max(1, MAP_MODES.indexOf(sim.show.map)));
     gl.uniform1f(u.uGain, Math.pow(10, sim.show.gain));
     gl.uniform1i(u.uRaw, raw ? 1 : 0);
+    const colours = PALETTE[sim.theme];
+    gl.uniform3f(u.uBack, colours.back[0], colours.back[1], colours.back[2]);
+    gl.uniform1f(u.uLight, colours.light);
     if (sim.exact) gl.uniform1i(u.uFirst, sim.from);
     else { gl.uniform1f(u.uSigma, sim.sigma); gl.uniform1i(u.uTaper, sim.taper); }
     return { centre, unit };

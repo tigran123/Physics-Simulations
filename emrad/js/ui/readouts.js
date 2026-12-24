@@ -84,7 +84,7 @@ export class PhysicsPanel {
     const { sim, value, lang } = this;
     if (!sim.full) return;
     this.polar.draw(sim, this.t('pattern.none'));
-    if (sim.probeOn) this.probe.draw(['Ex', 'Ey', sim.units === 'si' ? 'cB' : 'B']);
+    if (sim.probeOn) this.probe.draw(['Ex', 'Ey', sim.units === 'si' ? 'cB' : 'B'], sim.theme);
     if (this.frame++ % 6) return;
 
     const { hist } = sim, s = this.scales, u = s.units;

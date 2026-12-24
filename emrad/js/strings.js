@@ -6,6 +6,8 @@ export const STRINGS = {
     'title': 'Radiation of a Moving Charge',
     'nav.home': 'All simulations',
     'nav.panel': 'Controls',
+    'theme.light': 'Light theme',
+    'theme.dark': 'Dark theme',
     'canvas.aria': 'The charge and its electric field. In the first motion, drag to pull the charge.',
 
     'section.motion': 'Motion',
@@ -142,6 +144,8 @@ export const STRINGS = {
     'title': 'Излучение движущегося заряда',
     'nav.home': 'Все симуляции',
     'nav.panel': 'Управление',
+    'theme.light': 'Светлая тема',
+    'theme.dark': 'Тёмная тема',
     'canvas.aria': 'Заряд и его электрическое поле. В первом режиме заряд можно тянуть указателем.',
 
     'section.motion': 'Движение',

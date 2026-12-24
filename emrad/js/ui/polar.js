@@ -11,6 +11,8 @@
 // direction each side of its path: at the angle θ to the velocity with cos θ = 1/(nβ).
 // Then the figure is those two rays.
 
+import { PALETTE } from '../render/palette.js';
+
 const SIZE = 190, R = 78, STEPS = 240;
 
 export class Polar {
@@ -31,10 +33,10 @@ export class Polar {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, SIZE, SIZE);
-    const c = SIZE / 2;
+    const c = SIZE / 2, col = PALETTE[sim.theme];
 
     // the rings and the cross
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.strokeStyle = col.faint;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const r of [R / 2, R]) { ctx.moveTo(c + r, c); ctx.arc(c, c, r, 0, 2 * Math.PI); }
@@ -65,7 +67,7 @@ export class Polar {
         ctx.moveTo(c, c);
         ctx.lineTo(c + R * Math.cos(along + side * th), c - R * Math.sin(along + side * th));
       }
-      ctx.strokeStyle = '#ffcf5c';
+      ctx.strokeStyle = col.curve;
       ctx.lineWidth = 2.2;
       ctx.stroke();
     } else if (max > 1e-9) {
@@ -75,13 +77,13 @@ export class Polar {
         const x = c + r * Math.cos(th), y = c - r * Math.sin(th);
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.fillStyle = 'rgba(255, 207, 92, 0.22)';
+      ctx.fillStyle = col.curveFill;
       ctx.fill();
-      ctx.strokeStyle = '#ffcf5c';
+      ctx.strokeStyle = col.curve;
       ctx.lineWidth = 1.6;
       ctx.stroke();
     } else {
-      ctx.fillStyle = 'rgba(231, 234, 240, 0.6)';
+      ctx.fillStyle = col.note;
       ctx.font = '12px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(none, c, SIZE - 8, SIZE - 8);
@@ -91,7 +93,7 @@ export class Polar {
     const v = beta;
     if (v > 0.01) {
       const x = c + R * bx * cm, y = c - R * by * cm, ux = bx / v, uy = -by / v;
-      ctx.strokeStyle = ctx.fillStyle = '#e7eaf0';
+      ctx.strokeStyle = ctx.fillStyle = col.ink;
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(x, y); ctx.stroke();
       ctx.beginPath();
@@ -100,7 +102,7 @@ export class Polar {
       ctx.lineTo(x - 5 * ux + 4 * uy, y - 5 * uy - 4 * ux);
       ctx.closePath(); ctx.fill();
     }
-    ctx.fillStyle = sim.sign > 0 ? '#ff5a4e' : '#4da3ff';
+    ctx.fillStyle = sim.sign > 0 ? col.plus : col.minus;
     ctx.beginPath(); ctx.arc(c, c, 3.5, 0, 2 * Math.PI); ctx.fill();
   }
 }
