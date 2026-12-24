@@ -347,7 +347,8 @@ for (const lang of ['en', 'ru']) {
     const card = () => page.eval(`(() => { const c = document.getElementById('tip'), r = c.getBoundingClientRect(); return { up: !c.hidden, head: c.querySelector('strong').textContent, text: c.querySelector('span').textContent, box: [r.left, r.top, r.right, r.bottom], described: document.querySelectorAll('[aria-describedby="tip"]').length }; })()`);
     const name = await where('[data-tip="tip.threshold"]');
     const onName = [name[0] + 20, (name[1] + name[3]) / 2];
-    const told = await page.eval(`(() => { const dt = document.querySelector('[data-tip="tip.threshold"]'); return { name: dt.textContent, native: dt.title, help: getComputedStyle(dt).cursor }; })()`);
+    const told = await page.eval(`(() => { const dt = document.querySelector('[data-tip="tip.threshold"]'); return { name: dt.textContent, native: dt.title, help: getComputedStyle(dt).cursor, how: document.getElementById('tips-label').dataset.i18n }; })()`);
+    if (told.how !== 'tips.hover') fail(`explanations, ${lang}: with no finger about, the switch is labelled ${told.how}`);
 
     await page.move(onName, 0, 0);
     await page.wait(150);

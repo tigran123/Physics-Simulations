@@ -54,7 +54,9 @@ export class PhysicsPanel {
     for (const b of $('particle').querySelectorAll('button')) b.addEventListener('click', () => act.particle(b.dataset.particle));
     $('show-probe').addEventListener('change', (e) => act.probe(e.target.checked));
     // Under a finger there is no hovering: the explanations come at a tap, and say so.
-    if (!window.matchMedia('(hover: hover)').matches) $('tips-label').dataset.i18n = 'tips.tap';
+    // (Asked as "a finger and nothing that hovers", not as "nothing that hovers": a
+    // browser that knows of no pointer at all, as a headless one does not, is not a phone.)
+    if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) $('tips-label').dataset.i18n = 'tips.tap';
     $('show-tips').addEventListener('change', (e) => act.tips(e.target.checked));
   }
 
