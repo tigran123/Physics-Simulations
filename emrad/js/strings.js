@@ -13,6 +13,7 @@ export const STRINGS = {
     'section.motion': 'Motion',
     'section.show': 'Show',
     'section.medium': 'Medium',
+    'section.water': 'A pond',
 
     'preset.free': 'By hand',
     'preset.uniform': 'Uniform',
@@ -74,6 +75,13 @@ export const STRINGS = {
     'medium.glass': 'glass',
     'medium.diamond': 'diamond',
     'medium.note': 'The same n at every frequency: a medium without dispersion.',
+    'water.show': 'Show a finger on water beside the charge',
+    'water.depth': 'Depth of the water',
+    'depth.tank': 'ripple tank',
+    'depth.puddle': 'puddle',
+    'depth.pond': 'deep pond',
+    'pane.light': 'A charge and its field',
+    'pane.water': 'A finger on water',
 
     'time.play': 'Run',
     'time.pause': 'Pause',
@@ -146,7 +154,7 @@ export const STRINGS = {
     'unit.m': 'm', 'unit.s': 's', 'unit.m/s': 'm/s', 'unit.m/s2': 'm/s²', 'unit.V/m': 'V/m', 'unit.T': 'T',
     'unit.W': 'W', 'unit.Hz': 'Hz', 'unit.eV': 'eV', 'unit.cm': 'cm', 'unit.cm/s': 'cm/s', 'unit.cm/s2': 'cm/s²',
     'unit.statV/cm': 'statV/cm', 'unit.G': 'G', 'unit.erg/s': 'erg/s',
-    'unit.eV/c': 'eV/c', 'unit.N': 'N', 'unit.dyn': 'dyn',
+    'unit.eV/c': 'eV/c', 'unit.N': 'N', 'unit.dyn': 'dyn', 'unit.mm': 'mm',
 
     'note.nolines': 'The charge is, or lately was, faster than light in the medium. No field lines are drawn then, and the field in colour is shown smoothed over a few pixels: with the same n at every frequency the true shock front is infinitely thin and infinitely strong.',
     'note.nomap': 'This browser has no WebGL 2, so the field cannot be shown in colour.',
@@ -163,6 +171,7 @@ export const STRINGS = {
     'section.motion': 'Движение',
     'section.show': 'Показывать',
     'section.medium': 'Среда',
+    'section.water': 'Пруд',
 
     'preset.free': 'Вручную',
     'preset.uniform': 'Равномерное',
@@ -224,6 +233,13 @@ export const STRINGS = {
     'medium.glass': 'стекло',
     'medium.diamond': 'алмаз',
     'medium.note': 'Один и тот же n на всех частотах: среда без дисперсии.',
+    'water.show': 'Показать рядом с зарядом палец на воде',
+    'water.depth': 'Глубина воды',
+    'depth.tank': 'волновая ванна',
+    'depth.puddle': 'лужа',
+    'depth.pond': 'глубокий пруд',
+    'pane.light': 'Заряд и его поле',
+    'pane.water': 'Палец на воде',
 
     'time.play': 'Пуск',
     'time.pause': 'Пауза',
@@ -296,7 +312,7 @@ export const STRINGS = {
     'unit.m': 'м', 'unit.s': 'с', 'unit.m/s': 'м/с', 'unit.m/s2': 'м/с²', 'unit.V/m': 'В/м', 'unit.T': 'Тл',
     'unit.W': 'Вт', 'unit.Hz': 'Гц', 'unit.eV': 'эВ', 'unit.cm': 'см', 'unit.cm/s': 'см/с', 'unit.cm/s2': 'см/с²',
     'unit.statV/cm': 'статВ/см', 'unit.G': 'Гс', 'unit.erg/s': 'эрг/с',
-    'unit.eV/c': 'эВ/c', 'unit.N': 'Н', 'unit.dyn': 'дин',
+    'unit.eV/c': 'эВ/c', 'unit.N': 'Н', 'unit.dyn': 'дин', 'unit.mm': 'мм',
 
     'note.nolines': 'Заряд движется или недавно двигался быстрее света в среде. Силовые линии тогда не рисуются, а поле в цвете показано сглаженным на несколько пикселей: при одном и том же n на всех частотах истинный фронт ударной волны бесконечно тонок и бесконечно силён.',
     'note.nomap': 'В этом браузере нет WebGL 2, поэтому показать поле в цвете нельзя.',

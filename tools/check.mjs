@@ -110,6 +110,61 @@ for (const [query, exact] of CASES) {
   }
 }
 
+// The pond beside the field: two panes that share the window, water that has the
+// finger's dimple in it and waves besides, and a charge that can be pulled in either.
+for (const [query, waves] of [
+  ['preset=harmonic&water=1', true],
+  ['preset=cherenkov&water=1&depth=30', true],                 // faster than the slowest wave, in a deep pond
+  ['preset=uniform&beta=0.9&water=1&rate=4&follow=0', null],   // the camera cuts ahead, and the pond with it
+  ['preset=atom&water=1&depth=2&view=full', null],             // a slow circle in a puddle: hardly a wave
+  ['preset=circular&beta=0.9&water=1&follow=1&lang=ru&theme=dark', true],
+]) {
+  const page = await open(`/emrad/?${query}&panel=0`);
+  try {
+    await page.wait(2500);
+    const r = await page.eval(`(() => {
+      const { sim, pond } = window.emrad, o = sim.hist.slotOf(sim.hist.n - 1) * 6, v = sim.water.view;
+      const box = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+      return { t: sim.t, stats: pond.stats(), map: box('map'), pond: box('pond'), window: [innerWidth, innerHeight],
+        finger: [v.sx(sim.hist.buf[o]), v.sy(sim.hist.buf[o + 1]), v.w, v.h], test: window.emrad.selftest() };
+    })()`);
+    const area = (b) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+    const shared = area([Math.max(r.map[0], r.pond[0]), Math.max(r.map[1], r.pond[1]), Math.min(r.map[2], r.pond[2]), Math.min(r.map[3], r.pond[3])]);
+    if (shared > 0 || Math.abs(area(r.map) + area(r.pond) - r.window[0] * r.window[1]) > 2) fail(`${query}: the panes do not share the window out: ${r.map} and ${r.pond}`);
+    if (!r.stats.finite) fail(`${query}: the pond is not a number`);
+    if (!(r.stats.least < -0.5 && r.stats.least > -4)) fail(`${query}: no dimple under the finger (lowest ${r.stats.least})`);
+    if (waves && !(r.stats.greatest > 0.03)) fail(`${query}: no waves on the pond (highest ${r.stats.greatest})`);
+    if (!(r.finger[0] > -60 && r.finger[0] < r.finger[2] + 60 && r.finger[1] > -60 && r.finger[1] < r.finger[3] + 60)) fail(`${query}: the finger is out of its pane, at ${r.finger}`);
+    if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`${query}: with the pond on, the field's shader differs from the reference by ${r.test.worst}`);
+    if (!(r.t > 0.2)) fail(`${query}: the clock is not running (t = ${r.t})`);
+    for (const e of page.errors) fail(`${query}: ${e}`);
+    console.log(`${query.padEnd(64)} pond ${r.stats.cells.join('×')}, lowest ${r.stats.least.toFixed(2)}, highest ${r.stats.greatest.toFixed(3)}`);
+  } finally {
+    await page.close();
+  }
+}
+{
+  const page = await open('/emrad/?preset=free&water=1&panel=0');
+  try {
+    await page.wait(500);
+    // Pull the charge about with the pointer in the water's pane, the right half of the window.
+    await page.drag([[960, 400], [1150, 300], [800, 250], [760, 600], [1100, 620]], 1400);
+    await page.wait(300);
+    const r = await page.eval(`(() => {
+      const { sim, pond } = window.emrad, h = sim.hist;
+      let moved = 0;
+      for (let j = 0; j < h.n; j++) { const o = h.slotOf(j) * 6; moved = Math.max(moved, Math.hypot(h.buf[o], h.buf[o + 1])); }
+      return { moved, fastest: h.maxSpeed(), stats: pond.stats() };
+    })()`);
+    if (!(r.moved > 1)) fail(`a drag on the water: the charge did not move (${r.moved})`);
+    if (!(r.stats.stirred > 0.02) || !r.stats.finite) fail(`a drag on the water: it raised no waves (${r.stats.stirred})`);
+    for (const e of page.errors) fail(`a drag on the water: ${e}`);
+    console.log(`${'a drag on the water'.padEnd(64)} fastest ${r.fastest.toFixed(3)} c, ${(100 * r.stats.stirred).toFixed(0)}% of the pond stirred`);
+  } finally {
+    await page.close();
+  }
+}
+
 // The particle and the sign of the charge are one choice, said in two places: they must
 // agree whichever is used, and the particle must show in the numbers its mass is in.
 {

@@ -22,28 +22,87 @@ export class Painter {
     this.f = new Float64Array(9);
   }
 
-  resize(view) {
-    this.canvas.width = Math.round(view.w * view.dpr);
-    this.canvas.height = Math.round(view.h * view.dpr);
+  /** The canvas covers the window, whatever panes the window is divided into. */
+  resize(w, h, dpr) {
+    this.W = w; this.H = h; this.dpr = dpr;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
   }
 
   draw(sim) {
     const { view } = sim, ctx = this.ctx;
     this.c = PALETTE[sim.theme];
-    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    ctx.clearRect(0, 0, view.w, view.h);
-    if (sim.show.grid) this.grid(view);
-    if (sim.show.fronts) this.fronts(sim);
-    if (sim.show.arrows) this.needles(sim);
-    if (sim.show.lines && sim.exact) this.lines(sim);
-    this.cone(sim);
-    if (sim.pull) this.pull(sim);
-    if (sim.motion.nucleus) this.nucleus(sim);
-    this.charge(sim);
-    if (sim.full) {
-      if (sim.probeOn) this.probe(sim);
-      this.scaleBar(sim);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.W, this.H);
+    this.pane(view, () => {
+      if (sim.show.grid) this.grid(view);
+      if (sim.show.fronts) this.fronts(sim);
+      if (sim.show.arrows) this.needles(sim);
+      if (sim.show.lines && sim.exact) this.lines(sim);
+      this.cone(sim);
+      if (sim.pull) this.pull(sim);
+      if (sim.motion.nucleus) this.nucleus(sim);
+      this.charge(sim);
+      if (sim.full) {
+        if (sim.probeOn) this.probe(sim);
+        this.scaleBar(sim);
+      }
+      if (sim.water.on) this.name(view, sim.water.names.light);
+    });
+    if (sim.water.on) {
+      this.pane(sim.water.view, () => this.water(sim));
+      this.divider(sim);
     }
+  }
+
+  /** Draws a pane: everything in it is drawn in its own coordinates and cut at its edges. */
+  pane(view, draw) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(view.x0, view.y0);
+    ctx.beginPath(); ctx.rect(0, 0, view.w, view.h); ctx.clip();
+    draw();
+    ctx.restore();
+  }
+
+  /** Over the pond: the grid the field has, and the finger where the charge is. */
+  water(sim) {
+    const { hist } = sim, view = sim.water.view, ctx = this.ctx;
+    if (sim.show.grid) this.grid(view);
+    const o = hist.slotOf(hist.n - 1) * 6;
+    const x = view.sx(hist.buf[o]), y = view.sy(hist.buf[o + 1]);
+    if (sim.pull) {
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(view.sx(sim.pull.x), view.sy(sim.pull.y));
+      ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = this.c.pull; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 2 * Math.PI);
+    ctx.fillStyle = this.c.finger; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = this.c.fingerEdge; ctx.stroke();
+    this.name(view, sim.water.names.water);
+  }
+
+  /** What a pane shows, in a word or two, at its top left. */
+  name(view, text) {
+    const ctx = this.ctx;
+    ctx.font = '600 12.5px system-ui, sans-serif';
+    ctx.textAlign = 'start'; ctx.textBaseline = 'top';
+    const x = view.free.left + 14, y = view.head + 10, w = ctx.measureText(text).width;
+    ctx.fillStyle = this.c.fingerEdge; ctx.globalAlpha = 0.7;
+    ctx.fillRect(x - 6, y - 4, w + 12, 21);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = this.c.ink;
+    ctx.fillText(text, x, y);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  /** The line between the two panes. */
+  divider(sim) {
+    const v = sim.water.view, ctx = this.ctx;
+    ctx.beginPath();
+    if (sim.water.beside) { ctx.moveTo(v.x0 + 0.5, 0); ctx.lineTo(v.x0 + 0.5, this.H); }
+    else { ctx.moveTo(0, v.y0 + 0.5); ctx.lineTo(this.W, v.y0 + 0.5); }
+    ctx.lineWidth = 1; ctx.strokeStyle = this.c.divider; ctx.stroke();
   }
 
   /** The probe: a ring with a cross in it. */
@@ -61,8 +120,8 @@ export class Painter {
   /** One grid square's worth of length, with what it is in the reader's units. */
   scaleBar(sim) {
     const { view } = sim, ctx = this.ctx;
-    const x = 18, y = view.h - 22, len = view.scale;
-    if (x + len > view.w * 0.3) return;                 // no room: a narrow screen
+    const x = view.barX, y = view.h - 22, len = view.scale;
+    if (x + len > view.barX - 18 + (view.free.right - view.free.left) * 0.3) return;    // no room: a narrow screen
     ctx.beginPath();
     ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5);
     ctx.lineWidth = 1.5; ctx.strokeStyle = this.c.ink; ctx.stroke();

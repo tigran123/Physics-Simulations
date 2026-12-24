@@ -5,10 +5,15 @@ import { PRESETS, PRESET_IDS } from '../physics/presets.js';
 
 const $ = (id) => document.getElementById(id);
 
+// The depth slider runs from 0 to 1 over 3 mm to 30 cm, evenly in the logarithm.
+const DEPTH_LOW = 0.3, DEPTH_SPAN = 100;
+const depthOf = (s) => Number((DEPTH_LOW * DEPTH_SPAN ** s).toPrecision(2));
+const sliderOf = (cm) => Math.log(cm / DEPTH_LOW) / Math.log(DEPTH_SPAN);
+
 export class Controls {
   /**
    * act: { preset(id), param(name, value), sign(±1), show(name, bool), count(n), rate(r),
-   *        playPause(), step(), reset(), panel(open) }
+   *        medium(n), water(on), depth(cm), playPause(), step(), reset(), panel(open) }
    */
   constructor(sim, act) {
     this.sim = sim;
@@ -34,6 +39,9 @@ export class Controls {
     }
     $('medium').addEventListener('input', (e) => act.medium(Number(e.target.value)));
     for (const b of $('media').querySelectorAll('button')) b.addEventListener('click', () => act.medium(Number(b.dataset.n)));
+    $('water-on').addEventListener('change', (e) => act.water(e.target.checked));
+    $('water-depth').addEventListener('input', (e) => act.depth(depthOf(Number(e.target.value))));
+    for (const b of $('depths').querySelectorAll('button')) b.addEventListener('click', () => act.depth(Number(b.dataset.depth)));
     $('show-map').addEventListener('change', (e) => act.show('map', e.target.value));
     $('show-gain').addEventListener('input', (e) => act.show('gain', Number(e.target.value)));
     $('show-count').addEventListener('input', (e) => act.count(Number(e.target.value)));
@@ -50,6 +58,12 @@ export class Controls {
   /** A number the way the language writes it: 0.85 or 0,85. */
   num(x, digits = 2) {
     return x.toLocaleString(this.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
+  /** A length on the water, given in cm, in the unit that suits it: 5 mm, 2 cm. */
+  length(cm) {
+    const mm = cm < 1, x = Number((mm ? 10 * cm : cm).toPrecision(2));
+    return `${x.toLocaleString(this.lang)} ${this.t(mm ? 'unit.mm' : 'unit.cm')}`;
   }
 
   setLanguage(t, lang) {
@@ -102,6 +116,11 @@ export class Controls {
     // No lines, and a smoothed map, while the charge is or lately was faster than light there.
     $('medium-note').hidden = sim.exact;
     $('show-lines').parentElement.classList.toggle('off', !sim.exact);
+    $('water-on').checked = sim.water.on;
+    $('water-box').hidden = !sim.water.on;
+    $('water-depth').value = sliderOf(sim.water.depth);
+    $('water-depth-out').textContent = this.length(sim.water.depth);
+    for (const b of $('depths').querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.depth) === sim.water.depth));
     $('show-map').value = sim.show.map;
     $('show-map').disabled = !sim.mapWorks;
     $('map-note').hidden = sim.mapWorks;

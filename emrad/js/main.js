@@ -8,6 +8,7 @@ import { SYSTEMS, PARTICLES, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physic
 import { View } from './render/view.js';
 import { Painter } from './render/canvas.js';
 import { FieldMap, MAP_MODES } from './render/glmap.js';
+import { PondMap } from './render/pondmap.js';
 import { Controls } from './ui/controls.js';
 import { PhysicsPanel } from './ui/readouts.js';
 import { Probe } from './ui/probe.js';
@@ -20,6 +21,8 @@ const STEPS_PER_FRAME = 48;  // never more: a tab that slept does not wake to a 
 const ONE_STEP = 8;          // samples the "one step" button advances
 const KEPT = 'emrad';        // where the reader's choices of view and units are remembered
 const PARTICLE = 'proton';   // who the charge is unless a motion or the address says otherwise
+const DEPTH = 0.5;           // the pond's depth, cm, unless the address says otherwise: a ripple tank's
+const DEPTH_MIN = 0.3, DEPTH_MAX = 30;
 
 const hist = new History(CAPACITY, STEP);
 const sim = {
@@ -58,6 +61,10 @@ const sim = {
   scaleLabel: '',
   probeOn: false,
   probe: null,
+
+  // The pond beside the field: a finger on water, going where the charge goes.  `square`
+  // is what one grid square is on the water, in cm.
+  water: { on: false, depth: DEPTH, square: 2, view: new View(), beside: true, names: { light: '', water: '' } },
 };
 
 const canvas = document.getElementById('draw');
@@ -67,6 +74,7 @@ const topbar = document.querySelector('.topbar');
 const painter = new Painter(canvas);
 const map = new FieldMap(document.getElementById('map'));
 sim.mapWorks = map.ok;
+const pond = new PondMap(document.getElementById('pond'));
 const probe = new Probe(document.getElementById('trace'));
 sim.probe = probe;
 
@@ -115,6 +123,9 @@ function readAddress() {
   if (PRESETS[sim.preset].particle) setParticle(PRESETS[sim.preset].particle);
   if (PARTICLE_IDS.includes(q.get('particle'))) setParticle(q.get('particle'));
   if (q.has('sign') && [1, -1].includes(Number(q.get('sign'))) && Number(q.get('sign')) !== sim.sign) setParticle(PARTICLES[sim.particle].anti);
+  if (q.get('water') === '1') sim.water.on = true;
+  const depth = Number(q.get('depth'));
+  if (q.has('depth') && depth >= DEPTH_MIN && depth <= DEPTH_MAX) sim.water.depth = depth;
   const n = Number(q.get('n'));
   if (q.has('n') && n >= 1 && n <= N_MAX) setMedium(n);
   else if (PRESETS[sim.preset].medium) setMedium(PRESETS[sim.preset].medium);
@@ -145,6 +156,10 @@ function writeAddress() {
     for (const [name, v] of Object.entries(sim.params[sim.preset])) q.set(name, String(v));
     if (sim.particle !== (PRESETS[sim.preset].particle || PARTICLE)) q.set('particle', sim.particle);
     if (sim.n !== (PRESETS[sim.preset].medium || 1)) q.set('n', String(sim.n));
+    if (sim.water.on) {
+      q.set('water', '1');
+      if (sim.water.depth !== DEPTH) q.set('depth', String(sim.water.depth));
+    }
     const usual = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, ...PRESETS[sim.preset].show };
     if (!sim.show.lines) q.set('lines', '0');
     if (sim.show.count !== 24) q.set('count', String(sim.show.count));
@@ -207,6 +222,17 @@ function exactness() {
   sim.from = last + 1; sim.exact = true;
 }
 
+// ------------------------------------------------------------------ the pond
+
+/**
+ * Sees that the pond is the one the pane, the water and the medium call for, and begins
+ * it afresh if it is a new one, or if asked to.
+ */
+function tendPond(afresh = false) {
+  if (!sim.water.on || !sim.motion) return;
+  if (pond.fit(sim) || afresh) pond.restart(sim);
+}
+
 // ---------------------------------------------------------------- the motion
 
 /** Begins the motion in force from its beginning. */
@@ -219,28 +245,35 @@ function start() {
   probe.clear();
   camera();
   exactness();
+  tendPond(true);
 }
 
 function stepOnce() {
   sim.t += STEP;
   sim.motion.step(hist, sim.t, sim.params[sim.preset]);
   sim.lines.append(sim.cm);
+  if (sim.water.on) pond.advance(sim);
   if (sim.probeOn && sim.full) probe.sample(sim);
 }
 
 /** Where the camera looks: at the charge, or where it was, cutting ahead when the charge leaves. */
 function camera() {
-  const { view } = sim;
+  const { view } = sim, other = sim.water.on ? sim.water.view : view;
   const o = hist.slotOf(hist.n - 1) * 6;
   const x = hist.buf[o], y = hist.buf[o + 1];
   if (sim.show.follow) { view.cx = x; view.cy = y; }
   else {
+    // With two panes the charge is kept in sight in both: within what both of them show.
+    other.cx = view.cx; other.cy = view.cy;
+    const left = Math.max(view.left, other.left), right = Math.min(view.right, other.right);
+    const bottom = Math.max(view.bottom, other.bottom), top = Math.min(view.top, other.top);
     const m = 0.8;
-    if (x > view.right + m) view.cx += x - view.left + m;
-    else if (x < view.left - m) view.cx -= view.right - x + m;
-    if (y > view.top + m) view.cy += y - view.bottom + m;
-    else if (y < view.bottom - m) view.cy -= view.top - y + m;
+    if (x > right + m) view.cx += x - left + m;
+    else if (x < left - m) view.cx -= right - x + m;
+    if (y > top + m) view.cy += y - bottom + m;
+    else if (y < bottom - m) view.cy -= top - y + m;
   }
+  other.cx = view.cx; other.cy = view.cy;
   // The probe stands in the lab.  When the camera has left it behind, the next one along
   // comes into view at the other edge.
   const w = view.right - view.left, h = view.top - view.bottom;
@@ -274,6 +307,7 @@ function frame(now) {
   before = now;
   sigma();
   map.draw(sim);
+  if (sim.water.on) { pond.follow(sim); pond.draw(sim); }
   painter.draw(sim);
   const o = hist.slotOf(hist.n - 1) * 6;
   controls.speed(Math.hypot(hist.buf[o + VX], hist.buf[o + VY]));
@@ -284,37 +318,75 @@ function frame(now) {
 // ---------------------------------------------------------------- the window
 
 function layout() {
-  const { view } = sim;
+  const { view } = sim, W = window.innerWidth, H = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   document.body.classList.toggle('full', sim.full);
   physics.hidden = !sim.full;
-  view.resize(window.innerWidth, window.innerHeight, Math.min(window.devicePixelRatio || 1, 2));
   // The panels hang below the top bar, which on a narrow screen may take two rows.
-  document.documentElement.style.setProperty('--topbar', `${Math.round(topbar.getBoundingClientRect().bottom)}px`);
-  // The charge's place is the middle of what the panels leave free.
-  let left = 0, right = view.w, top = 0, bottom = view.h;
+  const bar = Math.round(topbar.getBoundingClientRect().bottom);
+  document.documentElement.style.setProperty('--topbar', `${bar}px`);
+  // What the panels leave free of the window.
+  let left = 0, right = W, top = 0, bottom = H;
+  const covers = [];
   for (const el of [panel, physics]) {
     if (el.hidden) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0) continue;
-    if (r.width > view.w * 0.6) {                       // a sheet across the screen
-      if (r.top > view.h / 2) bottom = Math.min(bottom, r.top); else top = Math.max(top, r.bottom);
-    } else if (r.left > view.w / 2) right = Math.min(right, r.left);
+    covers.push(r);
+    if (r.width > W * 0.6) {                            // a sheet across the screen
+      if (r.top > H / 2) bottom = Math.min(bottom, r.top); else top = Math.max(top, r.bottom);
+    } else if (r.left > W / 2) right = Math.min(right, r.left);
     else left = Math.max(left, r.right);
   }
-  view.offX = (left + right) / 2 - view.w / 2;
-  view.offY = (top + bottom) / 2 - view.h / 2;
+  // One pane, or two: the field's and the pond's, beside each other or one above the
+  // other, whichever leaves the free part of each nearer to square.
+  const panes = [[view, 0, 0, W, H]];
+  if (sim.water.on) {
+    const fw = right - left, fh = bottom - top, oblong = (w, h) => Math.max(w / h, h / w);
+    sim.water.beside = oblong(fw / 2, fh) <= oblong(fw, fh / 2);
+    if (sim.water.beside) {
+      const x = Math.round((left + right) / 2);
+      panes[0] = [view, 0, 0, x, H]; panes.push([sim.water.view, x, 0, W - x, H]);
+    } else {
+      const y = Math.round((top + bottom) / 2);
+      panes[0] = [view, 0, 0, W, y]; panes.push([sim.water.view, 0, y, W, H - y]);
+    }
+  }
+  const scale = Math.sqrt((W * H) / panes.length) / 15;
+  for (const [v, x0, y0, w, h] of panes) {
+    v.place(x0, y0, w, h, dpr, scale);
+    // The charge's place is the middle of what is free of this pane.
+    const f = v.free;
+    f.left = Math.max(left, x0) - x0; f.right = Math.min(right, x0 + w) - x0;
+    f.top = Math.max(top, y0) - y0; f.bottom = Math.min(bottom, y0 + h) - y0;
+    v.offX = (f.left + f.right) / 2 - w / 2;
+    v.offY = (f.top + f.bottom) / 2 - h / 2;
+    // The pane's name goes under the top bar, and its scale bar where no panel hides it.
+    v.head = Math.max(f.top, bar - y0);
+    const bx = x0 + 18, by = y0 + h - 22;
+    v.barX = covers.some((r) => bx >= r.left && bx <= r.right && by >= r.top && by <= r.bottom) ? f.left + 18 : 18;
+  }
+  const put = (el, v) => {
+    el.style.left = `${v.x0}px`; el.style.top = `${v.y0}px`; el.style.right = 'auto'; el.style.bottom = 'auto';
+    el.style.width = `${v.w}px`; el.style.height = `${v.h}px`;
+  };
+  put(map.canvas, view);
+  pond.canvas.hidden = !sim.water.on;
+  if (sim.water.on) put(pond.canvas, sim.water.view);
   sigma();
-  painter.resize(view);
+  painter.resize(W, H, dpr);
+  tendPond();
 }
 window.addEventListener('resize', layout);
 
 // --------------------------------------------------------------- the pointer
 
 let dragging = null;         // 'charge' or 'probe'
+let grip = sim.view;         // the pane the pointer went down in: the charge can be pulled in either
 function pullTo(e) {
-  const { view } = sim;
-  const x = Math.min(view.right - 0.3, Math.max(view.left + 0.3, view.wx(e.clientX)));
-  const y = Math.min(view.top - 0.3, Math.max(view.bottom + 0.3, view.wy(e.clientY)));
+  const view = grip;
+  const x = Math.min(view.right - 0.3, Math.max(view.left + 0.3, view.wx(e.clientX - view.x0)));
+  const y = Math.min(view.top - 0.3, Math.max(view.bottom + 0.3, view.wy(e.clientY - view.y0)));
   if (dragging === 'probe') {
     probe.x = x; probe.y = y;
     probe.clear();
@@ -326,7 +398,8 @@ function pullTo(e) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button > 0) return;
-  if (sim.full && sim.probeOn && probe.hit(sim.view, e.clientX, e.clientY)) dragging = 'probe';
+  grip = sim.water.on && sim.water.view.holds(e.clientX, e.clientY) ? sim.water.view : sim.view;
+  if (sim.full && sim.probeOn && grip === sim.view && probe.hit(sim.view, e.clientX - sim.view.x0, e.clientY - sim.view.y0)) dragging = 'probe';
   else if (sim.preset === 'free') dragging = 'charge';
   else return;
   canvas.setPointerCapture(e.pointerId);
@@ -388,10 +461,13 @@ const act = {
     sim.lines.seed(sim.cm);          // the same motion, against another light speed
     probe.clear();
     exactness();
+    tendPond();                      // and the finger against the water's waves as the charge against light
     controls.refresh();
     physicsPanel.refresh();
     writeAddress();
   },
+  water(on) { sim.water.on = on; layout(); controls.refresh(); writeAddress(); },
+  depth(cm) { sim.water.depth = Math.min(DEPTH_MAX, Math.max(DEPTH_MIN, cm)); tendPond(); controls.refresh(); writeAddress(); },
   show(name, on) { sim.show[name] = on; controls.refresh(); writeAddress(); },
   count(n) { sim.show.count = n; controls.refresh(); writeAddress(); },
   rate(r) { sim.rate = r; controls.refresh(); writeAddress(); },
@@ -426,6 +502,7 @@ function speak(lang) {
   controls.setLanguage(t, lang);
   physicsPanel.setLanguage(t, lang);
   sim.scaleLabel = physicsPanel.scaleLabel();
+  sim.water.names = { light: t('pane.light'), water: t('pane.water') };
 }
 const lang = pickLang();
 themeSwitch(document.getElementById('theme'), sim.theme, (theme) => { sim.theme = theme; });
@@ -438,4 +515,4 @@ layout();                    // again: the panels have their text now, and their
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, map, probe, STEP, selftest: () => map.selftest(sim) };
+window.emrad = { sim, act, painter, map, pond, probe, STEP, selftest: () => map.selftest(sim) };

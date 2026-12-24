@@ -16,7 +16,8 @@ canvas {
   height: 100%;
   display: block;
 }
-#map { z-index: 0; }
+#map, #pond { z-index: 0; }
+canvas[hidden] { display: none; }
 #draw { z-index: 1; touch-action: none; outline: none; cursor: default; }
 body.grab #draw { cursor: grab; }
 body.grabbing #draw { cursor: grabbing; }
@@ -168,7 +169,8 @@ select {
   cursor: pointer;
 }
 .presets.four { grid-template-columns: repeat(4, 1fr); gap: 0.25rem; }
-.presets.four button { font-size: 0.74rem; padding: 0.3rem 0.1rem; }
+.presets.three { grid-template-columns: repeat(3, 1fr); gap: 0.25rem; }
+.presets.four button, .presets.three button { font-size: 0.74rem; padding: 0.3rem 0.1rem; }
 .presets button:hover { border-color: var(--accent); }
 /* A particle's symbol after its name: e⁻, e⁺, p, and p with a bar for the antiproton
    (drawn as a line over the letter: a combining macron sits badly in many fonts). */

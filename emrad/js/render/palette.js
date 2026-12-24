@@ -27,6 +27,10 @@ export const PALETTE = {
     curve: '#a66a00',
     curveFill: 'rgba(255, 190, 50, 0.3)',
     trace: { ex: '#a86a00', ey: '#06884f', b: '#7a3fd0' },
+    // The pond: a crest, a trough (the field map's red and blue), how strongly slopes
+    // are lit and shaded, the finger, and the line between the two panes.
+    crest: [0.83, 0.10, 0.08], trough: [0.05, 0.27, 0.85], relief: 0.4,
+    finger: '#171b24', fingerEdge: '#ffffff', divider: 'rgba(23, 27, 36, 0.45)',
   },
   dark: {
     back: [0x05 / 255, 0x07 / 255, 0x0c / 255],
@@ -51,5 +55,7 @@ export const PALETTE = {
     curve: '#ffcf5c',
     curveFill: 'rgba(255, 207, 92, 0.22)',
     trace: { ex: '#ffcf5c', ey: '#7ee0a8', b: '#c9a0ff' },
+    crest: [0.92, 0.20, 0.13], trough: [0.10, 0.38, 0.98], relief: 0.22,
+    finger: '#e7eaf0', fingerEdge: '#05070c', divider: 'rgba(231, 234, 240, 0.4)',
   },
 };

@@ -157,7 +157,7 @@ export class Pond {
     this.P = null; this.dt = 0;
     this.ex = new Float64Array(2 * nx); this.ey = new Float64Array(2 * ny);
     // Where the sponge begins and how much it takes: see absorb().
-    this.clear = 0.56; this.swallow = 8;
+    this.clear = 0.6; this.swallow = 8;
     this.speed = o.speed ?? 0;
     if (!this.speed) {
       const low = (8 * Math.PI) / (Math.min(nx, ny) * dx), high = 2 / this.patch;

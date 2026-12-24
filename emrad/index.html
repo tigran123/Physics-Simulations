@@ -15,6 +15,7 @@
 <body class="sim">
 
 <canvas id="map" aria-hidden="true"></canvas>
+<canvas id="pond" aria-hidden="true" hidden></canvas>
 <canvas id="draw" tabindex="0" data-i18n-aria="canvas.aria"></canvas>
 
 <header class="topbar">
@@ -61,6 +62,21 @@
       <button type="button" data-n="2.42" data-i18n="medium.diamond"></button>
     </div>
     <p class="hint" id="medium-note" data-i18n="note.nolines" hidden></p>
+  </section>
+  <section>
+    <h2 data-i18n="section.water"></h2>
+    <label class="check"><input type="checkbox" id="water-on"><span data-i18n="water.show"></span></label>
+    <div id="water-box" hidden>
+      <div class="slider">
+        <label for="water-depth" data-i18n="water.depth"></label><output id="water-depth-out"></output>
+        <input type="range" id="water-depth" min="0" max="1" step="0.005">
+      </div>
+      <div class="presets three" id="depths" role="group">
+        <button type="button" data-depth="0.5" data-i18n="depth.tank"></button>
+        <button type="button" data-depth="2" data-i18n="depth.puddle"></button>
+        <button type="button" data-depth="30" data-i18n="depth.pond"></button>
+      </div>
+    </div>
   </section>
   <section>
     <h2 data-i18n="section.show"></h2>
