@@ -100,7 +100,8 @@ function readAddress() {
   if (q.has('gain') && gain >= -1 && gain <= 1) sim.show.gain = gain;
   const count = Number(q.get('count'));
   if (count >= 4 && count <= 64) sim.show.count = 2 * Math.round(count / 2);
-  if (q.get('sign') === '-1') sim.sign = -1;
+  if (PRESETS[sim.preset].sign) sim.sign = PRESETS[sim.preset].sign;
+  if (q.get('sign') === '-1') sim.sign = -1; else if (q.get('sign') === '1') sim.sign = 1;
   const n = Number(q.get('n'));
   if (q.has('n') && n >= 1 && n <= N_MAX) setMedium(n);
   else if (PRESETS[sim.preset].medium) setMedium(PRESETS[sim.preset].medium);
@@ -130,7 +131,7 @@ function writeAddress() {
     const q = new URLSearchParams();
     q.set('preset', sim.preset);
     for (const [name, v] of Object.entries(sim.params[sim.preset])) q.set(name, String(v));
-    if (sim.sign < 0) q.set('sign', '-1');
+    if (sim.sign !== (PRESETS[sim.preset].sign || 1)) q.set('sign', String(sim.sign));
     if (sim.n !== (PRESETS[sim.preset].medium || 1)) q.set('n', String(sim.n));
     const usual = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, ...PRESETS[sim.preset].show };
     if (!sim.show.lines) q.set('lines', '0');
@@ -342,6 +343,7 @@ const act = {
     // take away a medium already chosen.
     if (PRESETS[id].medium && sim.n === 1) setMedium(PRESETS[id].medium);
     Object.assign(sim.show, PRESETS[id].show);
+    if (PRESETS[id].sign) sim.sign = PRESETS[id].sign;
     start();
     controls.buildParams();
     controls.refresh();

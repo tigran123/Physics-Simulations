@@ -21,6 +21,10 @@ const CASES = [
   ['preset=circular&beta=0.5', true],
   ['preset=circular&beta=0.95&radius=3', true],
   ['preset=circular&beta=0.9&sign=-1&map=b&arrows=1&fronts=1&lang=ru', true],
+  ['preset=bump', true],
+  ['preset=atom', true],
+  ['preset=hyperbolic', true],
+  ['preset=random', true],
   ['preset=uniform&beta=0.5&n=1.5', true],                    // in glass, below its light speed
   ['preset=harmonic&beta=0.6&n=1.33&arrows=1', true],
   ['preset=cherenkov', false],

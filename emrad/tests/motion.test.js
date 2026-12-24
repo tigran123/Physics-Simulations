@@ -130,7 +130,10 @@ test('every preset: below light speed, and its stored velocity and acceleration 
     // The shuttle's wanted speed changes at a stroke, which Simpson's rule, the measure
     // here, reads as a misfit of its own; the steady motions have no such moment.
     const [mv, ma] = misfit(hist);
-    const [tv, ta] = id === 'kink' ? [1e-3, 0.1] : [1e-6, 1e-3];
+    // So does the pointer of the random motion, in leaps across the screen (that the
+    // charge's path is nonetheless rightly computed at this step has its own test above);
+    // and the atom's history is begun afresh each time it falls in.
+    const [tv, ta] = id === 'random' ? [1e-3, 0.5] : ['kink', 'atom'].includes(id) ? [1e-3, 0.1] : [1e-6, 1e-3];
     assert.ok(mv < tv, `${id}: velocity against the path: ${mv}`);
     assert.ok(ma < ta, `${id}: acceleration against the velocity: ${ma}`);
   }
@@ -190,4 +193,109 @@ test('a steady oscillation told a new amplitude is rewritten whole, its phase ke
     const [mv, ma] = misfit(hist);
     assert.ok(mv < 1e-6 && ma < 1e-3, `${id}: no seam where the new history meets the steps after it: ${mv}, ${ma}`);
   }
+});
+
+test('the classical atom spirals in, losing the energy Liénard\'s formula says it radiates', () => {
+  const hist = new History(CAPACITY, STEP);
+  const atom = makeMotion('atom'), p = defaults('atom');
+  let t = 0;
+  atom.start(hist, t, p);
+  const K = atom.constructor.K, LOSS = atom.constructor.LOSS;
+  const energy = () => Math.sqrt(1 + atom.q[2] ** 2 + atom.q[3] ** 2) - K / Math.hypot(atom.q[0], atom.q[1]);
+  const radius = () => Math.hypot(atom.q[0], atom.q[1]);
+  const r0 = radius(), e0 = energy();
+  // the energy lost over a stretch against the power radiated over it
+  let radiated = 0;
+  for (let i = 0; i < 1500; i++) {
+    const o = hist.slotOf(hist.n - 1) * 6, b = hist.buf;
+    const g2 = 1 / (1 - b[o + 2] ** 2 - b[o + 3] ** 2);
+    const cross = b[o + 2] * b[o + 5] - b[o + 3] * b[o + 4];
+    radiated += LOSS * p.loss * (2 / 3) * g2 ** 3 * (b[o + 4] ** 2 + b[o + 5] ** 2 - cross * cross) * STEP;
+    t += STEP; atom.step(hist, t, p);
+  }
+  assert.ok(radius() < r0 - 0.05, `it has come in: ${r0} to ${radius()}`);
+  const lost = e0 - energy();
+  assert.ok(Math.abs(lost - radiated) < 0.02 * lost, `energy lost ${lost} against energy radiated ${radiated}`);
+  // and with no loss it keeps its circle
+  const still = makeMotion('atom');
+  const hist2 = new History(CAPACITY, STEP);
+  still.start(hist2, 0, { loss: 0 });
+  for (let i = 0; i < 4000; i++) still.step(hist2, (i + 1) * STEP, { loss: 0 });
+  assert.ok(Math.abs(Math.hypot(still.q[0], still.q[1]) - r0) < 1e-6, 'without loss the orbit is a circle');
+});
+
+test('the classical atom falls in, and begins again', () => {
+  const hist = new History(CAPACITY, STEP);
+  const atom = makeMotion('atom'), p = defaults('atom');
+  let t = 0, falls = 0, turns = 0, lastAngle = 0, firstFall = 0;
+  atom.start(hist, t, p);
+  for (let i = 0; i < 40000 && falls < 2; i++) {
+    const before = Math.hypot(atom.q[0], atom.q[1]);
+    t += STEP; atom.step(hist, t, p);
+    const angle = Math.atan2(atom.q[1], atom.q[0]);
+    if (lastAngle < 0 && angle >= 0 && Math.abs(angle) < 1) turns++;
+    lastAngle = angle;
+    if (Math.hypot(atom.q[0], atom.q[1]) > before + 0.5) { falls++; if (!firstFall) firstFall = t; }
+  }
+  assert.equal(falls, 2, 'it fell in twice in the time allowed');
+  assert.ok(firstFall > 20 && firstFall < 200, `the first fall took ${firstFall}`);
+  assert.ok(hist.maxSpeed() < 0.95);
+});
+
+test('hyperbolic motion: while the force acts, the acceleration the charge feels is the same', () => {
+  for (const accel of [0.1, 0.4, 2]) {
+    const hist = new History(CAPACITY, STEP);
+    const motion = makeMotion('hyperbolic'), p = { accel };
+    let t = 0, pushed = 0, coasting = 0;
+    motion.start(hist, t, p);
+    // to a little past the turn, with the way in still in the history
+    for (let i = 0; i < Math.round((motion.T + 3) / STEP); i++) { t += STEP; motion.step(hist, t, p); }
+    const b = hist.buf;
+    for (let j = 0; j < hist.n; j += 7) {
+      const o = hist.slotOf(j) * 6, g = 1 / Math.sqrt(1 - b[o + 2] ** 2);
+      if (b[o + 4] === 0) { coasting++; continue; }      // before or after the force: uniform
+      pushed++;
+      assert.ok(Math.abs(g ** 3 * b[o + 4] - accel) < 1e-9, `g = ${accel}, sample ${j}: ${g ** 3 * b[o + 4]}`);   // γ³a
+    }
+    assert.ok(pushed > 50, `the force acts on the screen (g = ${accel})`);
+    assert.ok(hist.maxSpeed() <= 0.985 + 1e-12, `it never exceeds its top speed: ${hist.maxSpeed()}`);
+    // (the force comes on at a stroke, which Simpson's rule reads as a small misfit)
+    const [mv] = misfit(hist);
+    assert.ok(mv < 1e-4, `g = ${accel}: velocity against the path: ${mv}`);
+  }
+});
+
+test('one jolt: away and back to rest at the same place, never faster than its slider says', () => {
+  const hist = new History(CAPACITY, STEP);
+  const motion = makeMotion('bump'), p = defaults('bump');
+  let t = 0, top = 0, far = 0;
+  motion.start(hist, t, p);
+  for (let i = 0; i < 2 * Math.ceil(motion.every / STEP); i++) {
+    t += STEP;
+    const o = motion.step(hist, t, p) * 6;
+    top = Math.max(top, Math.abs(hist.buf[o + 3]));
+    far = Math.max(far, hist.buf[o + 1]);
+  }
+  assert.ok(Math.abs(top - p.beta) < 1e-3, `greatest speed ${top}`);
+  assert.ok(Math.abs(far - p.amp) < 1e-3, `farthest ${far}`);
+  // and at the slowest and widest its slider allows, it still completes the move
+  const slow = makeMotion('bump'), q = { beta: 0.05, amp: 2 };
+  slow.start(hist, 0, q);
+  let farthest = 0;
+  for (let i = 0; i < Math.ceil(slow.every / STEP) + 64; i++) farthest = Math.max(farthest, hist.buf[slow.step(hist, i * STEP, q) * 6 + 1]);
+  assert.ok(Math.abs(farthest - 2) < 1e-3, `farthest ${farthest}`);
+});
+
+test('the random motion is the same every time', () => {
+  const run = () => {
+    const hist = new History(CAPACITY, STEP);
+    const motion = makeMotion('random'), p = defaults('random');
+    motion.start(hist, 0, p);
+    for (let i = 0; i < 3000; i++) motion.step(hist, (i + 1) * STEP, p);
+    const o = hist.slotOf(hist.n - 1) * 6;
+    return [hist.buf[o], hist.buf[o + 1], hist.maxSpeed()];
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a, b);
+  assert.ok(a[2] > 0.3 && a[2] <= 0.7 + 1e-9, `it moves, and not faster than its slider says: ${a[2]}`);
 });

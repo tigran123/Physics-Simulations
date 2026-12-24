@@ -35,13 +35,20 @@ export const PRESETS = {
                medium: 1.33, show: { fronts: true, map: 'b' } },
   kink:     { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.6 },
                         tau:  { min: 0.2, max: 3, step: 0.05, def: 0.4 } } },
+  bump:     { params: { beta: { min: 0.05, max: 0.95, step: 0.01, def: 0.5 },
+                        amp:  { min: 0.1, max: 2, step: 0.05, def: 1 } } },
   harmonic: { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.4 },
                         amp:  { min: 0.1, max: 3, step: 0.05, def: 0.5 } } },
   circular: { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.5 },
                         radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },
+  // An electron, so the charge is made negative; and time runs faster, for the first
+  // turns are slow.
+  atom:     { params: { loss: { min: 0, max: 3, step: 0.05, def: 1 } }, sign: -1 },
+  hyperbolic: { params: { accel: { min: 0.1, max: 2, step: 0.05, def: 0.4 } } },
+  random:   { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.7 } } },
 };
 
-export const PRESET_IDS = Object.keys(PRESETS);
+export const PRESET_IDS = ['free', 'uniform', 'kink', 'bump', 'harmonic', 'circular', 'atom', 'hyperbolic', 'random', 'cherenkov'];
 
 export function defaults(id) {
   const p = {};
@@ -55,6 +62,10 @@ export function makeMotion(id) {
     case 'kink': return new Cruise(true);
     case 'harmonic': return new Harmonic();
     case 'circular': return new Circular();
+    case 'atom': return new Atom();
+    case 'hyperbolic': return new Hyperbolic();
+    case 'bump': return new Bump();
+    case 'random': return new Random();
     default: return new Free();
   }
 }
@@ -183,3 +194,199 @@ class Circular {
     return this.push(hist, this.theta);
   }
 }
+
+/**
+ * At rest, and every so often one smooth move away and back along y:
+ *
+ *     y = A (1 − s²)⁴,   s = (t − t₀)/W,   −1 < s < 1,
+ *
+ * a bell in time that begins and ends, with its first three derivatives, at nothing: the
+ * charge is truly at rest before and after.  Its greatest speed is 1.904 A/W (at
+ * s² = 1/7), so the slider for that speed sets how long the move takes.  A new amplitude
+ * or speed is taken up at the next move, not in the middle of one.
+ */
+class Bump {
+  get restartOnChange() { return false; }
+  start(hist, t, p) {
+    atRest(hist, t, 0, 0);
+    this.take(p);
+    this.clock = this.every - 1;          // the first move begins a moment after the start
+  }
+  take(p) {
+    this.amp = p.amp;
+    this.W = (Bump.PEAK * p.amp) / p.beta;
+    this.every = 2 * this.W + Bump.REST;
+  }
+  step(hist, t, p) {
+    this.clock += hist.h;
+    if (this.clock >= this.every) { this.clock -= this.every; this.take(p); }
+    const s = this.clock / this.W - 1;
+    if (s >= 1) return hist.push(0, 0, 0, 0, 0, 0);
+    const A = this.amp, W = this.W, q = 1 - s * s, q2 = q * q;
+    return hist.push(0, A * q2 * q2, 0, (-8 * A * s * q2 * q) / W, 0, (8 * A * q2 * (7 * s * s - 1)) / (W * W));
+  }
+}
+Bump.PEAK = 8 * Math.sqrt(1 / 7) * (6 / 7) ** 3;      // 1.904: the greatest of |d/ds (1 − s²)⁴|
+Bump.REST = 7;                                         // the rest between two moves
+
+/**
+ * A charge under a constant force: hyperbolic motion,  (x − x₀)² − t² = b²,  b = 1/g,
+ * with g the acceleration the charge itself feels, the same at every moment.  It comes
+ * in from the right at nearly the speed of light, turns, and leaves the way it came.
+ *
+ * Nearly: the force is taken to act only while the charge is slower than Hyperbolic.TOP.
+ * It arrives at that speed, uniformly, and leaves at it.  A force that had acted for ever
+ * would have the charge arbitrarily close to light speed in the past, and the field ahead
+ * of it now comes from that past.
+ *
+ * One pass, from −T to T, then again.
+ */
+class Hyperbolic {
+  get restartOnChange() { return true; }
+  start(hist, t, p) {
+    const b = this.b = 1 / p.accel, top = Hyperbolic.TOP;
+    const gamma = 1 / Math.sqrt(1 - top * top);
+    this.tauF = b * top * gamma;                  // the force acts for |τ| < tauF,
+    this.xF = b * (gamma - 1);                    // that is, within this distance of the turn
+    // T is when the charge is FAR beyond the turning point: off any screen.
+    this.T = this.xF >= Hyperbolic.FAR
+      ? Math.sqrt((Hyperbolic.FAR + b) ** 2 - b * b)
+      : this.tauF + (Hyperbolic.FAR - this.xF) / top;
+    this.tau = -this.T;
+    const n = hist.cap;
+    hist.reset(t - (n - 1) * hist.h);
+    for (let i = 0; i < n; i++) this.push(hist, this.tau + (i - (n - 1)) * hist.h);
+  }
+  push(hist, tau) {
+    const b = this.b;
+    if (Math.abs(tau) > this.tauF) {
+      const v = Math.sign(tau) * Hyperbolic.TOP;
+      return hist.push(Hyperbolic.TURN + this.xF + Hyperbolic.TOP * (Math.abs(tau) - this.tauF), 0, v, 0, 0, 0);
+    }
+    const s = Math.sqrt(b * b + tau * tau);
+    return hist.push(Hyperbolic.TURN + s - b, 0, tau / s, 0, (b * b) / (s * s * s), 0);
+  }
+  step(hist, t, p) {
+    this.tau += hist.h;
+    if (this.tau > this.T) { this.start(hist, t, p); return hist.slotOf(hist.n - 1); }
+    return this.push(hist, this.tau);
+  }
+}
+Hyperbolic.TURN = -5;       // where it turns round
+Hyperbolic.FAR = 17;        // how far beyond that a pass begins and ends
+Hyperbolic.TOP = 0.985;     // the speed it comes in and goes out at
+
+/**
+ * The classical atom: an electron held in orbit by a nucleus fixed at the origin, losing
+ * to radiation the energy Liénard's formula says it radiates, and so spiralling in.
+ *
+ *     dp/dt = −K r̂/r²  −  λ P v/v²,     P = (2/3) γ⁶ [a² − (v × a)²]
+ *
+ * with a the acceleration the nucleus alone would give (the loss is small against the
+ * pull, and reckoning it from the pull alone is the usual way out of its being a force
+ * that depends on its own effect).  The second term is a drag that takes energy at the
+ * rate λP.  For a real atom λ would make the fall take a hundred thousand turns; here
+ * LOSS makes it a few, and the slider scales that.  At the nucleus it begins again.
+ */
+class Atom {
+  constructor() {
+    this.q = new Float64Array(4);       // x, y, px, py
+    this.k = [0, 1, 2, 3].map(() => new Float64Array(4));
+    this.w = new Float64Array(4);
+    this.f = new Float64Array(2);
+    this.nucleus = [0, 0];
+  }
+  get restartOnChange() { return false; }
+  start(hist, t) {
+    // A steady circle up to now, as if it had not been radiating; the loss begins here.
+    const R = Atom.R0, beta = Atom.B0, om = beta / R, g = 1 / Math.sqrt(1 - beta * beta);
+    const n = hist.cap;
+    hist.reset(t - (n - 1) * hist.h);
+    for (let i = 0; i < n; i++) {
+      const th = om * (i - (n - 1)) * hist.h, c = Math.cos(th), sn = Math.sin(th);
+      hist.push(R * c, R * sn, -beta * sn, beta * c, -beta * om * c, -beta * om * sn);
+    }
+    this.q[0] = R; this.q[1] = 0; this.q[2] = 0; this.q[3] = g * beta;
+  }
+  /** The force on the electron at q: into f; returns γ. */
+  force(q, loss, f) {
+    const x = q[0], y = q[1], px = q[2], py = q[3];
+    const g = Math.sqrt(1 + px * px + py * py), vx = px / g, vy = py / g;
+    const r2 = x * x + y * y, r3 = r2 * Math.sqrt(r2);
+    const fx = (-Atom.K * x) / r3, fy = (-Atom.K * y) / r3;
+    const vf = vx * fx + vy * fy;
+    const ax = (fx - vx * vf) / g, ay = (fy - vy * vf) / g;
+    const cross = vx * ay - vy * ax, g2 = g * g;
+    const P = (2 / 3) * g2 * g2 * g2 * (ax * ax + ay * ay - cross * cross);
+    const drag = (loss * Atom.LOSS * P) / Math.max(1e-12, vx * vx + vy * vy);
+    f[0] = fx - drag * vx; f[1] = fy - drag * vy;
+    return g;
+  }
+  rate(q, loss, d) {
+    const g = this.force(q, loss, this.f);
+    d[0] = q[2] / g; d[1] = q[3] / g; d[2] = this.f[0]; d[3] = this.f[1];
+  }
+  step(hist, t, p) {
+    const { q, k, w } = this, h = hist.h, loss = p.loss;
+    this.rate(q, loss, k[0]);
+    for (let i = 0; i < 4; i++) w[i] = q[i] + 0.5 * h * k[0][i];
+    this.rate(w, loss, k[1]);
+    for (let i = 0; i < 4; i++) w[i] = q[i] + 0.5 * h * k[1][i];
+    this.rate(w, loss, k[2]);
+    for (let i = 0; i < 4; i++) w[i] = q[i] + h * k[2][i];
+    this.rate(w, loss, k[3]);
+    for (let i = 0; i < 4; i++) q[i] += (h / 6) * (k[0][i] + 2 * k[1][i] + 2 * k[2][i] + k[3][i]);
+    const g = this.force(q, loss, this.f), vx = q[2] / g, vy = q[3] / g;
+    // Fallen in: the atom is no more, and another begins.
+    if (Math.hypot(q[0], q[1]) < Atom.FALLEN || vx * vx + vy * vy > 0.93 * 0.93) {
+      this.start(hist, t);
+      return hist.slotOf(hist.n - 1);
+    }
+    const vf = vx * this.f[0] + vy * this.f[1];
+    return hist.push(q[0], q[1], vx, vy, (this.f[0] - vx * vf) / g, (this.f[1] - vy * vf) / g);
+  }
+}
+Atom.R0 = 1.4;                                              // the first orbit's radius
+Atom.B0 = 0.45;                                             // and speed
+Atom.K = Atom.B0 ** 2 * Atom.R0 / Math.sqrt(1 - Atom.B0 ** 2);   // the pull that holds that orbit: γβ²r
+Atom.LOSS = 0.04;
+Atom.FALLEN = 0.2;
+
+/**
+ * Pulled about at random: the dragged charge of dynamics.js, with a pointer that leaps to
+ * a new place every second or few.  The leaps come from a small generator of its own, so
+ * that the motion is the same every time and can be tested.
+ */
+class Random {
+  constructor() {
+    this.charge = new DraggedCharge();
+    this.s = new Float64Array(6);
+  }
+  get restartOnChange() { return false; }
+  start(hist, t) {
+    this.charge.place(0, 0);
+    atRest(hist, t, 0, 0);
+    this.seed = 0x2545f491;
+    this.clock = 0; this.next = 0.5;
+  }
+  /** A number from 0 to 1, the next of a fixed series (mulberry32). */
+  rand() {
+    let z = (this.seed += 0x6d2b79f5);
+    z = Math.imul(z ^ (z >>> 15), z | 1);
+    z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  }
+  step(hist, t, p) {
+    this.clock += hist.h;
+    if (this.clock >= this.next) {
+      this.charge.tx = Random.WIDE * (2 * this.rand() - 1);
+      this.charge.ty = Random.HIGH * (2 * this.rand() - 1);
+      this.next = this.clock + 0.8 + 3 * this.rand();
+    }
+    if (this.charge.vMax !== p.beta) this.charge.setVMax(p.beta);
+    this.charge.step(hist.h);
+    const s = this.charge.state(this.s);
+    return hist.push(s[0], s[1], s[2], s[3], s[4], s[5]);
+  }
+}
+Random.WIDE = 4; Random.HIGH = 2.4;     // the box the pointer leaps about in

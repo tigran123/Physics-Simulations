@@ -50,6 +50,7 @@ export class Painter {
     if (sim.show.lines && sim.exact) this.lines(sim);
     this.cone(sim);
     if (sim.pull) this.pull(sim);
+    if (sim.motion.nucleus) this.nucleus(sim);
     this.charge(sim);
     if (sim.full) {
       if (sim.probeOn) this.probe(sim);
@@ -331,6 +332,16 @@ export class Painter {
     ctx.strokeStyle = COLOR.pull;
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  /** The atom's nucleus: a dot of the opposite sign, where the motion says it is. */
+  nucleus(sim) {
+    const { view } = sim, ctx = this.ctx;
+    const x = view.sx(sim.motion.nucleus[0]), y = view.sy(sim.motion.nucleus[1]);
+    ctx.fillStyle = sim.sign > 0 ? COLOR.minus : COLOR.plus;
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.stroke();
   }
 
   charge(sim) {

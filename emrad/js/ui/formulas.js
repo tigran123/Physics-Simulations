@@ -90,6 +90,14 @@ function frankTamm(system) {
   return math(left, mo('='), system === 'si' ? frac(q2, row(mn('4'), mi('π'), eps0, c2)) : frac(q2, c2), mi('ω'), bracket);
 }
 
+function fall() {
+  return math(mi('t'), mo('='), frac(sup(mi('a'), mn('3')), row(mn('4'), sup(sub(mi('r'), mi('e')), mn('2')), mi('c'))));
+}
+
+function hyperbola() {
+  return math(sup(mi('x'), mn('2')), mo('−'), sup(mi('c'), mn('2')), sup(mi('t'), mn('2')), mo('='), frac(sup(mi('c'), mn('4')), sup(mi('g'), mn('2'))));
+}
+
 const OWN = {
   free: [['f.larmor', larmor]],
   uniform: [['f.uniform', uniform]],
@@ -97,6 +105,10 @@ const OWN = {
   kink: [['f.larmor', larmor]],
   harmonic: [['f.dipole', dipole]],
   circular: [['f.circle', circle]],
+  bump: [['f.larmor', larmor]],
+  random: [['f.larmor', larmor]],
+  atom: [['f.circle', circle], ['f.atom', fall]],
+  hyperbolic: [['f.hyperbolic', hyperbola]],
 };
 
 /**
