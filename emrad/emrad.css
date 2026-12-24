@@ -172,6 +172,9 @@ select {
 .presets.three { grid-template-columns: repeat(3, 1fr); gap: 0.25rem; }
 .presets.four button, .presets.three button { font-size: 0.74rem; padding: 0.3rem 0.1rem; }
 .presets button:hover { border-color: var(--accent); }
+/* The circle's button says which way round. */
+.presets .turn { width: 1.15em; height: 1.15em; margin-left: 0.3em; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.presets .turn.cw { transform: scaleX(-1); }
 /* A particle's symbol after its name: e⁻, e⁺, p, and p with a bar for the antiproton
    (drawn as a line over the letter: a combining macron sits badly in many fonts). */
 .sym { font-family: "Latin Modern Math", "STIX Two Text", "Cambria Math", Georgia, "Times New Roman", serif; font-size: 1.08em; margin-left: 0.15em; }

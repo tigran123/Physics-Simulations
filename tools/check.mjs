@@ -236,6 +236,50 @@ for (const lang of ['en', 'ru']) {
   }
 }
 
+// The circle's button, pressed again, turns the charge round: it slows, stops and goes
+// back the other way, on its circle and never faster than its slider says.  The arrow
+// on the button, its name for a screen reader and the address say which way.
+{
+  const page = await open('/emrad/?preset=circular&beta=0.8&radius=1.5&rate=6');
+  const state = `(() => {
+    const { sim } = window.emrad, h = sim.hist, o = h.slotOf(h.n - 1) * 6, b = h.buf;
+    const button = document.querySelector('#presets [data-preset="circular"]'), r = button.getBoundingClientRect();
+    return { spin: b[o] * b[o + 3] - b[o + 1] * b[o + 2], r: Math.hypot(b[o], b[o + 1]), fastest: h.maxSpeed(),
+      cw: button.querySelector('.turn').classList.contains('cw'), arrow: button.querySelector('.turn').getBoundingClientRect().width,
+      name: button.getAttribute('aria-label'), text: button.textContent.trim(), address: location.search,
+      at: [r.left + r.width / 2, r.top + r.height / 2], t: sim.t };
+  })()`;
+  try {
+    await page.wait(600);
+    const a = await page.eval(state);
+    if (!(a.spin > 1.19 && !a.cw && !a.address.includes('dir='))) fail(`the circle: at first it goes ${a.spin > 0 ? 'anti' : ''}clockwise, the arrow says ${a.cw ? '' : 'anti'}clockwise (${a.address})`);
+    if (!(a.arrow > 8) || a.text !== 'Circle' || !/anticlockwise/.test(a.name)) fail(`the circle: its button reads "${a.text}", is named "${a.name}", and its arrow is ${a.arrow} px wide`);
+    await page.click(a.at);
+    await page.wait(1500);
+    const b = await page.eval(state);
+    if (!(b.t - a.t > 4)) fail(`the circle: the clock is not running (${b.t - a.t} units in a second and a half)`);
+    if (!(Math.abs(b.spin + 1.2) < 1e-3 && b.cw && b.address.includes('dir=cw') && /, clockwise/.test(b.name))) fail(`the circle: pressed again, spin ${b.spin}, arrow ${b.cw ? '' : 'anti'}clockwise, "${b.name}", ${b.address}`);
+    if (!(Math.abs(b.r - 1.5) < 1e-9 && b.fastest <= 0.8 + 1e-9)) fail(`the circle: turning, it is ${b.r} from the middle and has gone as fast as ${b.fastest}`);
+    await page.click(a.at);
+    await page.wait(1500);
+    const c = await page.eval(state);
+    if (!(Math.abs(c.spin - 1.2) < 1e-3 && !c.cw && !c.address.includes('dir='))) fail(`the circle: pressed a third time, spin ${c.spin} (${c.address})`);
+    for (const e of page.errors) fail(`the circle: ${e}`);
+    console.log(`${'the circle, turned round and back'.padEnd(64)} spin ${a.spin.toFixed(2)}, ${b.spin.toFixed(2)}, ${c.spin.toFixed(2)}`);
+  } finally {
+    await page.close();
+  }
+  // And a link that says clockwise begins clockwise.
+  const linked = await open('/emrad/?preset=circular&dir=cw');
+  try {
+    await linked.wait(500);
+    const d = await linked.eval(state);
+    if (!(d.spin < 0 && d.cw)) fail(`the circle: a link with dir=cw goes ${d.spin < 0 ? '' : 'anti'}clockwise`);
+  } finally {
+    await linked.close();
+  }
+}
+
 // A number's name explains itself under the pointer, in a card under the name; the
 // switch beneath the numbers turns that off, and the choice is kept.  And the probe's
 // plot has a grid, whose step is told beside it.

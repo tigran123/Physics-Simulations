@@ -173,26 +173,58 @@ class Harmonic {
   }
 }
 
-/** Round a circle of radius R, anticlockwise, at the steady speed β.  Steady, as Harmonic is. */
+/**
+ * Round a circle of radius R at the steady speed β, anticlockwise (dir = +1) or clockwise
+ * (dir = −1).  Steady, as Harmonic is, until it is told to turn round.  Then it does on
+ * its circle what Cruise does on its line: the rapidity of the motion along the circle
+ * (v = tanh η, anticlockwise positive) follows the wanted one as a critically damped
+ * spring follows its rest point.  The charge slows, stops and goes back the other way in
+ * about TURN of time; it never leaves the circle, never jumps, and is never faster than
+ * β.  What the turn does to the field goes out as a shell, as a stop's does.
+ *
+ *     velocity      v t̂                    t̂ = (−sin θ, cos θ),   θ̇ = v/R
+ *     acceleration  v̇ t̂ − (v²/R) r̂        r̂ = (cos θ, sin θ),    v̇ = (1 − v²) η̇
+ */
 class Circular {
-  constructor() { this.theta = 0; }
+  constructor() { this.theta = 0; this.dir = 1; this.eta = 0; this.etaDot = 0; }
   get restartOnChange() { return true; }
   start(hist, t, p) {
-    this.radius = p.radius; this.om = p.beta / p.radius;
-    const n = hist.cap;
+    this.radius = p.radius; this.beta = p.beta; this.om = p.beta / p.radius;
+    this.eta = this.dir * Math.atanh(p.beta); this.etaDot = 0;
+    const n = hist.cap, w = this.dir * this.om;
     hist.reset(t - (n - 1) * hist.h);
-    for (let i = 0; i < n; i++) this.push(hist, this.theta + this.om * (i - (n - 1)) * hist.h);
+    for (let i = 0; i < n; i++) this.push(hist, this.theta + w * (i - (n - 1)) * hist.h, this.dir * p.beta, 0);
   }
-  push(hist, th) {
-    const R = this.radius, om = this.om;
-    const c = Math.cos(th), s = Math.sin(th);
-    return hist.push(R * c, R * s, -R * om * s, R * om * c, -R * om * om * c, -R * om * om * s);
+  /** From now on, round the other way: +1 anticlockwise, −1 clockwise. */
+  turn(dir) { this.dir = dir; }
+  /** The state at the angle th, with the speed v along the circle and its rate of change. */
+  push(hist, th, v, vDot) {
+    const R = this.radius, c = Math.cos(th), s = Math.sin(th), inward = (v * v) / R;
+    return hist.push(R * c, R * s, -v * s, v * c, -vDot * s - inward * c, vDot * c - inward * s);
   }
   step(hist) {
-    this.theta = (this.theta + this.om * hist.h) % TWO_PI;
-    return this.push(hist, this.theta);
+    const h = hist.h, R = this.radius, target = this.dir * Math.atanh(this.beta);
+    if (this.eta === target && this.etaDot === 0) {          // steady: the slider's speed, exactly
+      const v = this.dir * this.beta;
+      this.theta = (this.theta + (v / R) * h) % TWO_PI;
+      return this.push(hist, this.theta, v, 0);
+    }
+    // Turning.  The spring's equation solved exactly over the step, and Simpson's rule
+    // for the angle gone through, ∫ tanh η dt / R: as Cruise does.
+    const om = 4 / Circular.TURN;
+    const e0 = this.eta - target, c1 = this.etaDot + om * e0;
+    const at = (dt) => target + (e0 + c1 * dt) * Math.exp(-om * dt);
+    const etaMid = at(0.5 * h), eta1 = at(h);
+    this.theta = (this.theta + ((h / 6) * (Math.tanh(this.eta) + 4 * Math.tanh(etaMid) + Math.tanh(eta1))) / R) % TWO_PI;
+    this.etaDot = (this.etaDot - om * c1 * h) * Math.exp(-om * h);
+    this.eta = eta1;
+    // Arrived, to the last figure a number holds: the motion is the steady one again.
+    if (Math.abs(this.eta - target) < 1e-13 && Math.abs(this.etaDot) < 1e-13) { this.eta = target; this.etaDot = 0; }
+    const v = Math.tanh(this.eta);
+    return this.push(hist, this.theta, v, (1 - v * v) * this.etaDot);
   }
 }
+Circular.TURN = 1.2;    // about how long a turn takes: the time light takes over 1.2 grid squares
 
 /**
  * At rest, and every so often one smooth move away and back along y:

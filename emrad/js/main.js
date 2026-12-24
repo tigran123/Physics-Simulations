@@ -61,6 +61,7 @@ const sim = {
   full: window.matchMedia('(min-width: 46rem)').matches,
   units: 'si',
   tips: true,                // whether a name explains itself under the pointer
+  dir: 1,                    // which way round the circle: +1 anticlockwise, −1 clockwise
   scale: 0,                  // one unit of length is 10^scale metres
   scaleLabel: '',
   probeOn: false,
@@ -134,6 +135,7 @@ function readAddress() {
   if (PRESETS[sim.preset].particle) setParticle(PRESETS[sim.preset].particle);
   if (PARTICLE_IDS.includes(q.get('particle'))) setParticle(q.get('particle'));
   if (q.has('sign') && [1, -1].includes(Number(q.get('sign'))) && Number(q.get('sign')) !== sim.sign) setParticle(PARTICLES[sim.particle].anti);
+  if (q.get('dir') === 'cw') sim.dir = -1;
   if (q.get('water') === '1') sim.water.on = true;
   const depth = Number(q.get('depth'));
   if (q.has('depth') && depth >= DEPTH_MIN && depth <= DEPTH_MAX) sim.water.depth = depth;
@@ -168,6 +170,7 @@ function writeAddress() {
     for (const [name, v] of Object.entries(sim.params[sim.preset])) q.set(name, String(v));
     if (sim.particle !== (PRESETS[sim.preset].particle || PARTICLE)) q.set('particle', sim.particle);
     if (sim.n !== (PRESETS[sim.preset].medium || 1)) q.set('n', String(sim.n));
+    if (sim.dir < 0 && sim.motion.turn) q.set('dir', 'cw');
     if (sim.water.on) {
       q.set('water', '1');
       if (sim.water.depth !== DEPTH) q.set('depth', String(sim.water.depth));
@@ -254,6 +257,7 @@ function tendPond(afresh = false) {
 /** Begins the motion in force from its beginning. */
 function start() {
   sim.motion = makeMotion(sim.preset);
+  if (sim.motion.turn) sim.motion.dir = sim.dir;
   sim.motion.start(hist, sim.t, sim.params[sim.preset]);
   sim.lines.seed(sim.cm);
   sim.pull = null;
@@ -442,7 +446,8 @@ window.addEventListener('keydown', (e) => {
 
 const act = {
   preset(id) {
-    if (id === sim.preset) return;
+    // The button of the motion in force does nothing, except the circle's: it turns the charge round.
+    if (id === sim.preset) { if (sim.motion.turn) act.turn(); return; }
     sim.preset = id;
     sim.show.follow = !!PRESETS[id].follow;
     // A motion may bring a medium with it, and things worth seeing in it; it does not
@@ -467,6 +472,9 @@ const act = {
     }
     writeAddress();
   },
+  // The charge on its circle slows, stops and goes back the other way; nothing is
+  // rewritten, and the field shows the turn as it shows a stop.
+  turn() { sim.dir = -sim.dir; sim.motion.turn(sim.dir); controls.refresh(); writeAddress(); },
   // Turning the sign turns the particle into its antiparticle; choosing a particle
   // chooses its sign.  Either way the two controls say the same thing afterwards.
   sign(s) { if (s !== sim.sign) act.particle(PARTICLES[sim.particle].anti); },

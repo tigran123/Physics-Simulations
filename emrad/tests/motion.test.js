@@ -195,6 +195,68 @@ test('a steady oscillation told a new amplitude is rewritten whole, its phase ke
   }
 });
 
+test('a charge on a circle told to turn round slows, stops and goes back, on its circle all the while', () => {
+  const hist = new History(CAPACITY, STEP);
+  const motion = makeMotion('circular'), p = { beta: 0.9, radius: 1.5 };
+  // x v_y − y v_x: the speed along the circle times its radius, anticlockwise positive.
+  const spin = () => { const o = hist.slotOf(hist.n - 1) * 6, b = hist.buf; return b[o] * b[o + 3] - b[o + 1] * b[o + 2]; };
+  const off = () => { const o = hist.slotOf(hist.n - 1) * 6; return Math.abs(Math.hypot(hist.buf[o], hist.buf[o + 1]) - p.radius); };
+  let t = 0;
+  motion.start(hist, t, p);
+  for (let i = 0; i < 200; i++) { t += hist.h; motion.step(hist, t, p); }
+  assert.ok(Math.abs(spin() - p.beta * p.radius) < 1e-12, 'anticlockwise at first');
+
+  for (const [dir, way] of [[-1, 'clockwise'], [1, 'anticlockwise again']]) {
+    motion.turn(dir);
+    let last = spin(), stops = 0, worst = 0;
+    for (let i = 0; i < 1400; i++) {
+      t += hist.h; motion.step(hist, t, p);
+      const now = spin();
+      assert.ok(dir * (now - last) >= -1e-12, `${way}: the speed along the circle goes one way only, and does not overshoot`);
+      if (now * last < 0) stops++;
+      worst = Math.max(worst, off());
+      last = now;
+    }
+    assert.equal(stops, 1, `${way}: the charge stops once`);
+    assert.ok(worst < 1e-12, `${way}: it left the circle by ${worst}`);
+    assert.ok(Math.abs(spin() - dir * p.beta * p.radius) < 1e-12, `${way}: at the slider's speed in the end`);
+    assert.ok(motion.etaDot === 0, `${way}: and steady, exactly`);
+  }
+  assert.ok(hist.maxSpeed() <= p.beta + 1e-12, `never faster than the slider says: ${hist.maxSpeed()}`);
+  // Stored velocity and acceleration belong to the path through both turns.  (The pull
+  // of the spring begins at a stroke, as the shuttle's does: the acceleration is
+  // continuous and its rate of change is not, which Simpson's rule reads as a misfit.)
+  const [mv, ma] = misfit(hist);
+  assert.ok(mv < 1e-6 && ma < 1e-2, `velocity against the path ${mv}, acceleration against the velocity ${ma}`);
+
+  // Told to turn again and again before it has finished: still on the circle, still below β.
+  for (let k = 0; k < 40; k++) {
+    motion.turn(k % 2 ? 1 : -1);
+    for (let i = 0; i < 7 + 5 * (k % 3); i++) {
+      t += hist.h; motion.step(hist, t, p);
+      assert.ok(off() < 1e-12 && Math.abs(spin()) <= p.beta * p.radius + 1e-12, `turn ${k}`);
+    }
+  }
+});
+
+test('a circle begun clockwise is the mirror image of one begun anticlockwise', () => {
+  const run = (dir) => {
+    const hist = new History(CAPACITY, STEP), motion = makeMotion('circular'), p = defaults('circular');
+    motion.dir = dir;
+    let t = 0;
+    motion.start(hist, t, p);
+    for (let i = 0; i < 300; i++) { t += hist.h; motion.step(hist, t, p); }
+    return hist;
+  };
+  const a = run(1), c = run(-1);
+  for (let j = 0; j < a.n; j += 37) {
+    const oa = a.slotOf(j) * 6, oc = c.slotOf(j) * 6;
+    for (const [k, mirror] of [[0, 1], [1, -1], [2, 1], [3, -1], [4, 1], [5, -1]]) {
+      assert.ok(Math.abs(a.buf[oa + k] - mirror * c.buf[oc + k]) < 1e-12, `sample ${j}, component ${k}`);
+    }
+  }
+});
+
 test('the classical atom spirals in, losing the energy Liénard\'s formula says it radiates', () => {
   const hist = new History(CAPACITY, STEP);
   const atom = makeMotion('atom'), p = defaults('atom');

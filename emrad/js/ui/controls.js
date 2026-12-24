@@ -6,6 +6,9 @@ import { SQUARES, regime } from '../physics/water.js';
 
 const $ = (id) => document.getElementById(id);
 
+// The way round the circle, drawn anticlockwise; clockwise is its mirror image (emrad.css).
+const TURN = '<svg class="turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.3 6.7A7.5 7.5 0 1 0 17.3 17.3M13.1 17.3h4.2v4.2"/></svg>';
+
 // The depth slider runs from 0 to 1 over 3 mm to 30 cm, evenly in the logarithm.
 const DEPTH_LOW = 0.3, DEPTH_SPAN = 100;
 const depthOf = (s) => Number((DEPTH_LOW * DEPTH_SPAN ** s).toPrecision(2));
@@ -26,7 +29,13 @@ export class Controls {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.preset = id;
-      b.dataset.i18n = `preset.${id}`;
+      if (id === 'circular') {
+        // Its name, and an arrow for the way round: pressed again, this button turns the charge.
+        const name = document.createElement('span');
+        name.dataset.i18n = `preset.${id}`;
+        b.append(name);
+        b.insertAdjacentHTML('beforeend', TURN);
+      } else b.dataset.i18n = `preset.${id}`;
       b.addEventListener('click', () => act.preset(id));
       $('presets').append(b);
       return b;
@@ -114,6 +123,9 @@ export class Controls {
   refresh() {
     const { sim, t } = this;
     for (const b of this.presetButtons) b.setAttribute('aria-pressed', String(b.dataset.preset === sim.preset));
+    const round = $('presets').querySelector('[data-preset="circular"]');
+    round.querySelector('.turn').classList.toggle('cw', sim.dir < 0);
+    round.setAttribute('aria-label', `${t('preset.circular')}, ${t(sim.dir < 0 ? 'turn.cw' : 'turn.acw')}`);
     $('hint').textContent = t(`hint.${sim.preset}`);
     for (const b of $('sign').querySelectorAll('button')) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.sign) === sim.sign));

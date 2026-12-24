@@ -34,7 +34,9 @@ export const STRINGS = {
     'hint.hyperbolic': 'Under a constant force a charge comes in at almost the speed of light, stops, and goes back the way it came, its acceleration, as it feels it, the same throughout. Whether such a charge radiates was argued over for half a century. It does; watch the field it leaves behind as it turns.',
     'hint.random': 'The charge is pulled about at random, as heat pulls the charges about in a hot body. What comes out has no one frequency: it is noise, which at these frequencies is called light.',
     'hint.harmonic': 'An oscillating charge radiates most across its line of motion and nothing along it. At low speed the waves are sinusoidal; near the speed of light they sharpen into kinks.',
-    'hint.circular': 'A charge on a circle is always accelerating, so it always radiates. At high speed the radiation is thrown forward in a narrow beam that sweeps round like a lighthouse: synchrotron radiation.',
+    'hint.circular': 'A charge on a circle is always accelerating, so it always radiates. At high speed the radiation is thrown forward in a narrow beam that sweeps round like a lighthouse: synchrotron radiation. Press the button again and the charge turns round and goes the other way: watch what the turn sends out through the field.',
+    'turn.acw': 'anticlockwise',
+    'turn.cw': 'clockwise',
     'hint.cherenkov': 'In a medium light is slower than c, and a charge can outrun it. The waves it sends pile up on a cone behind it, as sound does behind a supersonic aircraft: Vavilov–Cherenkov radiation. Bring the speed below c/n and the cone is gone. With the medium left on, try the other motions too.',
 
     'param.beta': 'Speed, v/c',
@@ -248,7 +250,9 @@ export const STRINGS = {
     'hint.hyperbolic': 'Под действием постоянной силы заряд приближается почти со скоростью света, останавливается и уходит обратно тем же путём, а ускорение, которое он сам ощущает, всё время одно и то же. Излучает ли такой заряд — об этом спорили полвека. Излучает; посмотрите, какое поле он оставляет, поворачивая.',
     'hint.random': 'Заряд дёргают случайным образом, как тепловое движение дёргает заряды в нагретом теле. У того, что получается, нет одной частоты: это шум, который на таких частотах называют светом.',
     'hint.harmonic': 'Колеблющийся заряд излучает сильнее всего поперёк линии колебаний и совсем не излучает вдоль неё. При малой скорости волны синусоидальны; вблизи скорости света они заостряются в изломы.',
-    'hint.circular': 'Заряд на окружности всё время ускоряется, а значит, всё время излучает. При большой скорости излучение собирается в узкий луч, направленный вперёд и обегающий круг, как луч маяка: это синхротронное излучение.',
+    'hint.circular': 'Заряд на окружности всё время ускоряется, а значит, всё время излучает. При большой скорости излучение собирается в узкий луч, направленный вперёд и обегающий круг, как луч маяка: это синхротронное излучение. Нажмите кнопку ещё раз — заряд развернётся и пойдёт в обратную сторону: посмотрите, что разворот посылает по полю.',
+    'turn.acw': 'против часовой стрелки',
+    'turn.cw': 'по часовой стрелке',
     'hint.cherenkov': 'В среде свет медленнее c, и заряд может его обогнать. Посылаемые им волны складываются на конусе позади него, как звук позади сверхзвукового самолёта: это излучение Вавилова — Черенкова. Уменьшите скорость ниже c/n — и конус исчезнет. Не убирая среду, попробуйте и другие движения.',
 
     'param.beta': 'Скорость, v/c',
