@@ -105,6 +105,11 @@ export class Controls {
     $('show-map').value = sim.show.map;
     $('show-map').disabled = !sim.mapWorks;
     $('map-note').hidden = sim.mapWorks;
+    // What the chosen map shows, in a sentence or two.  Faster than light in a medium
+    // the field has no radiation part to be shown apart (the history integral gives the
+    // whole of it), and "radiation field" is then the whole magnetic field.
+    $('map-about').hidden = sim.show.map === 'off' || !sim.mapWorks;
+    if (sim.show.map !== 'off') $('map-about').textContent = t(sim.show.map === 'rad' && !sim.exact ? 'about.rad.whole' : `about.${sim.show.map}`);
     $('show-gain').value = sim.show.gain;
     $('show-gain-out').textContent = '×' + this.num(Math.pow(10, sim.show.gain), sim.show.gain < 0 ? 2 : 1);
     $('gain-row').classList.toggle('off', sim.show.map === 'off' || !sim.mapWorks);

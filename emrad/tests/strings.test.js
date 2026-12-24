@@ -57,3 +57,11 @@ test('Russian is written in Russian: no text left in English by mistake', () => 
     }
   }
 });
+
+test('every colour map says what it shows', () => {
+  const html = readFileSync(here('../index.html'), 'utf8');
+  const modes = [...html.matchAll(/<option value="([a-z]+)" data-i18n="map\.[a-z]+">/g)].map((m) => m[1]);
+  assert.ok(modes.length >= 5, 'the menu was found');
+  for (const mode of modes) if (mode !== 'off') assert.ok(`about.${mode}` in SIM.en, `about.${mode}`);
+  assert.ok('about.rad.whole' in SIM.en);
+});
