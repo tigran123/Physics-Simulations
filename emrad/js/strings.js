@@ -53,6 +53,56 @@ export const STRINGS = {
     'time.rate': 'Speed of time',
 
     'readout.speed': 'v = {v} c',
+
+    'view.aria': 'How much to show',
+    'view.basic': 'Basic',
+    'view.full': 'Full',
+
+    'section.numbers': 'Numbers',
+    'section.formulae': 'Formulae',
+    'section.pattern': 'Where the radiation goes',
+    'section.probe': 'Probe',
+
+    'readout.v': 'Speed',
+    'readout.gamma': 'Lorentz factor γ',
+    'readout.energy': 'Kinetic energy',
+    'readout.accel': 'Acceleration',
+    'readout.power': 'Radiated power',
+    'readout.freq': 'Frequency',
+    'readout.lambda': 'Wavelength',
+    'readout.slow': 'Time is slowed',
+    'readout.slow.value': '{x} times',
+
+    'scale.label': 'One grid square is',
+    'particle': 'Particle',
+    'particle.electron': 'electron',
+    'particle.proton': 'proton',
+    'units': 'Units',
+    'units.si': 'SI',
+    'units.gauss': 'Gaussian',
+
+    'pattern.hint': 'How the power radiated at this moment is shared among the directions in the plane. The arrow is the velocity.',
+    'pattern.none': 'No acceleration, no radiation.',
+
+    'probe.show': 'Put a probe in the field',
+    'probe.hint': 'Drag the ring. The trace shows the field at that point as time goes by.',
+    'probe.e': 'Electric field',
+    'probe.b': 'Magnetic field',
+
+    'f.field': 'The field of a moving charge (Liénard and Wiechert)',
+    'f.vel': 'the velocity field: travels with the charge, falls off as 1/R²',
+    'f.rad': 'the radiation: needs acceleration, falls off as 1/R',
+    'f.ret': 'Everything on the right is taken at the earlier moment t′ = t − R/c, when the charge sent what arrives now. R and n̂ are the distance and direction from where it was then.',
+    'f.power': 'The power radiated in all directions (Liénard)',
+    'f.uniform': 'Uniform motion: R from where the charge is now, θ between R and the velocity',
+    'f.larmor': 'At low speed (Larmor)',
+    'f.dipole': 'At low speed, at the angle θ to the line of the oscillation',
+    'f.circle': 'On a circle of radius r',
+
+    'unit.m': 'm', 'unit.s': 's', 'unit.m/s': 'm/s', 'unit.m/s2': 'm/s²', 'unit.V/m': 'V/m', 'unit.T': 'T',
+    'unit.W': 'W', 'unit.Hz': 'Hz', 'unit.eV': 'eV', 'unit.cm': 'cm', 'unit.cm/s': 'cm/s', 'unit.cm/s2': 'cm/s²',
+    'unit.statV/cm': 'statV/cm', 'unit.G': 'G', 'unit.erg/s': 'erg/s',
+
     'note.nolines': 'No field lines above the speed of light in the medium.',
     'note.nomap': 'This browser has no WebGL 2, so the field cannot be shown in colour.',
   },
@@ -108,6 +158,56 @@ export const STRINGS = {
     'time.rate': 'Ход времени',
 
     'readout.speed': 'v = {v} c',
+
+    'view.aria': 'Сколько показывать',
+    'view.basic': 'Просто',
+    'view.full': 'Подробно',
+
+    'section.numbers': 'Числа',
+    'section.formulae': 'Формулы',
+    'section.pattern': 'Куда идёт излучение',
+    'section.probe': 'Зонд',
+
+    'readout.v': 'Скорость',
+    'readout.gamma': 'Лоренц-фактор γ',
+    'readout.energy': 'Кинетическая энергия',
+    'readout.accel': 'Ускорение',
+    'readout.power': 'Мощность излучения',
+    'readout.freq': 'Частота',
+    'readout.lambda': 'Длина волны',
+    'readout.slow': 'Время замедлено',
+    'readout.slow.value': 'в {x} раз',
+
+    'scale.label': 'Одна клетка сетки —',
+    'particle': 'Частица',
+    'particle.electron': 'электрон',
+    'particle.proton': 'протон',
+    'units': 'Единицы',
+    'units.si': 'СИ',
+    'units.gauss': 'Гауссовы',
+
+    'pattern.hint': 'Как мощность, излучаемая в данный момент, распределена по направлениям в плоскости. Стрелка — скорость.',
+    'pattern.none': 'Нет ускорения — нет излучения.',
+
+    'probe.show': 'Поставить зонд в поле',
+    'probe.hint': 'Перетащите кольцо. График показывает поле в этой точке с течением времени.',
+    'probe.e': 'Электрическое поле',
+    'probe.b': 'Магнитное поле',
+
+    'f.field': 'Поле движущегося заряда (Льенар и Вихерт)',
+    'f.vel': 'поле скорости: движется вместе с зарядом, спадает как 1/R²',
+    'f.rad': 'излучение: требует ускорения, спадает как 1/R',
+    'f.ret': 'Всё в правых частях берётся в более ранний момент t′ = t − R/c, когда заряд послал то, что приходит сейчас. R и n̂ — расстояние и направление от того места, где он тогда был.',
+    'f.power': 'Мощность, излучаемая во все стороны (Льенар)',
+    'f.uniform': 'Равномерное движение: R — от нынешнего положения заряда, θ — угол между R и скоростью',
+    'f.larmor': 'При малой скорости (Лармор)',
+    'f.dipole': 'При малой скорости, под углом θ к линии колебаний',
+    'f.circle': 'На окружности радиуса r',
+
+    'unit.m': 'м', 'unit.s': 'с', 'unit.m/s': 'м/с', 'unit.m/s2': 'м/с²', 'unit.V/m': 'В/м', 'unit.T': 'Тл',
+    'unit.W': 'Вт', 'unit.Hz': 'Гц', 'unit.eV': 'эВ', 'unit.cm': 'см', 'unit.cm/s': 'см/с', 'unit.cm/s2': 'см/с²',
+    'unit.statV/cm': 'статВ/см', 'unit.G': 'Гс', 'unit.erg/s': 'эрг/с',
+
     'note.nolines': 'Выше скорости света в среде силовых линий нет.',
     'note.nomap': 'В этом браузере нет WebGL 2, поэтому показать поле в цвете нельзя.',
   },

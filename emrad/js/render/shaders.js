@@ -43,13 +43,13 @@ float reachLeft(int i, vec2 p) {                            // > 0: light from s
 
 // The state a fraction u of the way from sample j to the next.
 //
-// The position is the quintic of trajectory.js.  The velocity and acceleration are NOT
-// its derivatives here, as they are there: a position is known to one part in ten
-// million, a float's worth, and differentiating twice over a step of 1/64 divides that
-// by the step squared, which would put a false acceleration of a tenth of a unit into
-// every pixel, and a false radiation with it.  Instead the velocity is the cubic through
-// the stored velocities and accelerations, and the acceleration is that cubic's slope.
-// For a smooth motion the two ways agree far more closely than a float can tell.
+// As History.sample of trajectory.js: the position is the quintic through position,
+// velocity and acceleration; the velocity is the cubic through the stored velocities and
+// accelerations; the acceleration is that cubic's slope.  The velocity and acceleration
+// are NOT the quintic's derivatives, and this is why: a position is known here to one
+// part in ten million, a float's worth, and differentiating twice over a step of 1/64
+// divides that by the step squared, which would put a false acceleration of a tenth of a
+// unit into every pixel, and a false radiation with it.
 void between(int j, float u, out vec2 r, out vec2 v, out vec2 a) {
   vec4 s0 = texelFetch(uHist, cell(j), 0), s1 = texelFetch(uHist, cell(j + 1), 0);
   vec2 a0 = texelFetch(uHist, cell(j) + ivec2(0, 4), 0).xy;

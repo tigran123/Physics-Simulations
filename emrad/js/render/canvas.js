@@ -49,6 +49,37 @@ export class Painter {
     if (sim.show.lines && sim.lines.valid) this.lines(sim);
     if (sim.pull) this.pull(sim);
     this.charge(sim);
+    if (sim.full) {
+      if (sim.probeOn) this.probe(sim);
+      this.scaleBar(sim);
+    }
+  }
+
+  /** The probe: a ring with a cross in it. */
+  probe(sim) {
+    const { view } = sim, ctx = this.ctx;
+    const x = view.sx(sim.probe.x), y = view.sy(sim.probe.y);
+    ctx.beginPath();
+    ctx.arc(x, y, 9, 0, 2 * Math.PI);
+    ctx.moveTo(x - 14, y); ctx.lineTo(x - 4, y); ctx.moveTo(x + 4, y); ctx.lineTo(x + 14, y);
+    ctx.moveTo(x, y - 14); ctx.lineTo(x, y - 4); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 14);
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'; ctx.stroke();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = '#7ee0a8'; ctx.stroke();
+  }
+
+  /** One grid square's worth of length, with what it is in the reader's units. */
+  scaleBar(sim) {
+    const { view } = sim, ctx = this.ctx;
+    const x = 18, y = view.h - 22, len = view.scale;
+    if (x + len > view.w * 0.3) return;                 // no room: a narrow screen
+    ctx.beginPath();
+    ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 5);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(231, 234, 240, 0.85)'; ctx.stroke();
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(231, 234, 240, 0.9)';
+    ctx.fillText(sim.scaleLabel, x + len / 2, y - 7);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
 
   /** The lab's own grid, a line every unit: with the camera on the charge it is what shows the motion. */

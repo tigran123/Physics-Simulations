@@ -98,6 +98,9 @@ select {
   cursor: pointer;
 }
 .segmented button[aria-pressed="true"] { color: #fff; }
+.segmented.text button { width: auto; padding: 0 0.7rem; font-size: 0.8rem; }
+.segmented.text button[aria-pressed="true"] { background: var(--accent); color: #1a1300; cursor: default; }
+.topbar .segmented { background: rgba(16, 20, 29, 0.82); }
 .segmented button[data-sign="1"][aria-pressed="true"] { background: var(--positive); }
 .segmented button[data-sign="-1"][aria-pressed="true"] { background: var(--negative); }
 
@@ -168,6 +171,29 @@ select {
 .presets button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1a1300; font-weight: 600; }
 .hint { margin: 0.7rem 0 0.4rem; font-size: 0.82rem; line-height: 1.45; color: var(--muted); -webkit-user-select: text; user-select: text; }
 
+/* ------------------------------------------------- the Full view's panel */
+
+.panel.physics { right: auto; left: 0.75rem; width: 18.5rem; }
+body:not(.full) .panel.physics { display: none; }
+
+.readouts { margin: 0 0 0.6rem; font-size: 0.84rem; }
+.readouts > div { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.16rem 0; }
+.readouts > div[hidden] { display: none; }
+.readouts dt { color: var(--muted); }
+.readouts dd { margin: 0; font-family: var(--mono); font-size: 0.8rem; text-align: right; -webkit-user-select: text; user-select: text; }
+
+canvas.plot { position: static; display: block; margin: 0.2rem auto 0.3rem; inset: auto; }
+#polar { width: 190px; height: 190px; }
+#trace { width: 250px; height: 120px; }
+
+.formulae { font-size: 0.86rem; -webkit-user-select: text; user-select: text; }
+.formulae math { font-size: 1.02rem; margin: 0.45rem 0; overflow-x: auto; overflow-y: hidden; }
+.f-caption { margin: 0.9rem 0 0.2rem; font-weight: 600; font-size: 0.82rem; }
+.f-caption:first-child { margin-top: 0.2rem; }
+.f-note { margin: 0.1rem 0 0.5rem; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
+.f-vel { color: #8fd0ff; }
+.f-rad { color: #ffb38a; }
+
 /* --------------------------------------------------------------- transport */
 
 .transport {
@@ -205,6 +231,14 @@ body.bare .topbar, body.bare .transport { display: none; }
     width: auto;
     max-height: 46dvh;
   }
+  .panel.physics {
+    top: 3.4rem; bottom: auto;
+    left: 0.5rem; right: 0.5rem;
+    width: auto;
+    max-height: 30dvh;
+  }
+  .topbar h1 { display: none; }
+  .topbar { justify-content: space-between; }
   .transport { gap: 0.4rem; padding-right: 0.7rem; }
   .transport .rate { width: 6.5rem; }
   .transport .rate label { display: none; }

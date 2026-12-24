@@ -17,9 +17,14 @@ export const STEP = 1 / 64;
 export const CAPACITY = 4096;
 
 /**
- * The last `capacity` states, one every `h` of time.  Between two samples the path is the
- * quintic that matches position, velocity and acceleration at both, so that the velocity
- * and acceleration read from it are the derivatives of the position read from it.
+ * The last `capacity` states, one every `h` of time.  Between two samples the position is
+ * the quintic that matches position, velocity and acceleration at both; the velocity is
+ * the cubic that matches velocity and acceleration at both, and the acceleration is that
+ * cubic's slope.  For a smooth motion the cubic and the quintic's own derivative agree to
+ * the fourth power of the step.  They are not made one and the same because the shader
+ * (render/shaders.js) cannot: in its 32-bit floats, differentiating a position twice over
+ * a step this short turns rounding into acceleration.  And the shader and this must give
+ * the same numbers, so both do it the shader's way.
  * Before the oldest sample, and after the newest, the motion is taken as uniform.
  */
 export class History {
@@ -91,8 +96,11 @@ export class History {
       const c4 = -15 * D + 8 * V0 + 7 * V1 + 1.5 * A0 - A1;
       const c5 = 6 * D - 3 * V0 - 3 * V1 - 0.5 * A0 + 0.5 * A1;
       out[c] = p0 + f * (V0 + f * (0.5 * A0 + f * (c3 + f * (c4 + f * c5))));
-      out[2 + c] = (V0 + f * (A0 + f * (3 * c3 + f * (4 * c4 + f * 5 * c5)))) / h;
-      out[4 + c] = (A0 + f * (6 * c3 + f * (12 * c4 + f * 20 * c5))) / h2;
+      const v0 = b[o0 + 2 + c], dv = b[o1 + 2 + c] - v0;
+      const m0 = b[o0 + 4 + c] * h, m1 = b[o1 + 4 + c] * h;
+      const q2 = 3 * dv - 2 * m0 - m1, q3 = m0 + m1 - 2 * dv;
+      out[2 + c] = v0 + f * (m0 + f * (q2 + f * q3));
+      out[4 + c] = (m0 + f * (2 * q2 + f * 3 * q3)) / h;
     }
     return out;
   }

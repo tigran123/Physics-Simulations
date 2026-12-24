@@ -21,6 +21,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
   </a>
   <h1 data-i18n="title"></h1>
+  <div class="segmented text" id="view" role="group" data-i18n-aria="view.aria">
+    <button type="button" data-view="basic" data-i18n="view.basic"></button>
+    <button type="button" data-view="full" data-i18n="view.full"></button>
+  </div>
   <div id="lang"></div>
   <button class="round" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel"
           data-i18n-title="nav.panel" data-i18n-aria="nav.panel">
@@ -68,6 +72,49 @@
     <label class="check"><input type="checkbox" id="show-fronts"><span data-i18n="show.fronts"></span></label>
     <label class="check"><input type="checkbox" id="show-grid"><span data-i18n="show.grid"></span></label>
     <label class="check"><input type="checkbox" id="show-follow"><span data-i18n="show.follow"></span></label>
+  </section>
+</aside>
+
+<aside class="panel physics" id="physics" hidden>
+  <section>
+    <h2 data-i18n="section.numbers"></h2>
+    <dl class="readouts" id="readouts"></dl>
+    <div class="slider">
+      <label for="scale" data-i18n="scale.label"></label><output id="scale-out"></output>
+      <input type="range" id="scale" step="1">
+    </div>
+    <div class="row">
+      <span data-i18n="particle"></span>
+      <div class="segmented text" id="particle" role="group">
+        <button type="button" data-particle="electron" data-i18n="particle.electron"></button>
+        <button type="button" data-particle="proton" data-i18n="particle.proton"></button>
+      </div>
+    </div>
+    <div class="row">
+      <span data-i18n="units"></span>
+      <div class="segmented text" id="units" role="group">
+        <button type="button" data-units="si" data-i18n="units.si"></button>
+        <button type="button" data-units="gauss" data-i18n="units.gauss"></button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2 data-i18n="section.pattern"></h2>
+    <canvas id="polar" class="plot"></canvas>
+    <p class="hint" data-i18n="pattern.hint"></p>
+  </section>
+  <section>
+    <h2 data-i18n="section.probe"></h2>
+    <label class="check"><input type="checkbox" id="show-probe"><span data-i18n="probe.show"></span></label>
+    <div id="probe-box" hidden>
+      <canvas id="trace" class="plot"></canvas>
+      <dl class="readouts" id="probe-readouts"></dl>
+      <p class="hint" data-i18n="probe.hint"></p>
+    </div>
+  </section>
+  <section>
+    <h2 data-i18n="section.formulae"></h2>
+    <div class="formulae" id="formulae"></div>
   </section>
 </aside>
 

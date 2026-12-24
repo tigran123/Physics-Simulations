@@ -40,6 +40,9 @@ export class Controls {
     $('step').addEventListener('click', () => act.step());
     $('reset').addEventListener('click', () => act.reset());
     $('panel-toggle').addEventListener('click', () => act.panel($('panel').hidden));
+    for (const b of $('view').querySelectorAll('button')) {
+      b.addEventListener('click', () => act.view(b.dataset.view === 'full'));
+    }
   }
 
   /** A number the way the language writes it: 0.85 or 0,85. */
@@ -108,6 +111,9 @@ export class Controls {
     play.setAttribute('aria-label', what);
     document.body.classList.toggle('grab', sim.preset === 'free');
     $('panel-toggle').setAttribute('aria-expanded', String(!$('panel').hidden));
+    for (const b of $('view').querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', String((b.dataset.view === 'full') === sim.full));
+    }
   }
 
   /** The speed of the charge, as a fraction of c. */

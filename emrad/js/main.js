@@ -4,16 +4,20 @@
 import { History, STEP, CAPACITY, VX, VY } from './physics/trajectory.js';
 import { FieldLines } from './physics/lines.js';
 import { PRESETS, PRESET_IDS, defaults, makeMotion } from './physics/presets.js';
+import { SYSTEMS, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physics/units.js';
 import { View } from './render/view.js';
 import { Painter } from './render/canvas.js';
 import { FieldMap, MAP_MODES } from './render/glmap.js';
 import { Controls } from './ui/controls.js';
+import { PhysicsPanel } from './ui/readouts.js';
+import { Probe } from './ui/probe.js';
 import { pickLang, translator, applyStrings, langSwitch } from '../../shared/i18n.js';
 import { STRINGS } from './strings.js';
 
 const RATE = 3;              // time units per second of the clock on the wall, to start with
 const STEPS_PER_FRAME = 48;  // never more: a tab that slept does not wake to a burst
 const ONE_STEP = 8;          // samples the "one step" button advances
+const KEPT = 'emrad';        // where the reader's choices of view and units are remembered
 
 const hist = new History(CAPACITY, STEP);
 const sim = {
@@ -31,15 +35,43 @@ const sim = {
   rate: RATE,
   t: 0,
   pull: null,                // where the pointer is pulling the charge to, while it is
+
+  // The Full view: formulae, numbers in real units, the probe.
+  full: window.matchMedia('(min-width: 46rem)').matches,
+  units: 'si',
+  particle: 'electron',
+  scale: 0,                  // one unit of length is 10^scale metres
+  scaleLabel: '',
+  probeOn: false,
+  probe: null,
 };
 
 const canvas = document.getElementById('draw');
 const panel = document.getElementById('panel');
+const physics = document.getElementById('physics');
 const painter = new Painter(canvas);
 const map = new FieldMap(document.getElementById('map'));
 sim.mapWorks = map.ok;
+const probe = new Probe(document.getElementById('trace'));
+sim.probe = probe;
 
-// ------------------------------------------------------------- the address
+// --------------------------------------------- what is kept, and the address
+
+// The view and the units are the reader's own taste, and are kept between visits.
+function readKept() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEPT) || '{}');
+    if (typeof kept.full === 'boolean') sim.full = kept.full;
+    if (SYSTEMS.includes(kept.units)) sim.units = kept.units;
+    if (PARTICLE_IDS.includes(kept.particle)) sim.particle = kept.particle;
+    if (Number.isInteger(kept.scale) && kept.scale >= SCALE_MIN && kept.scale <= SCALE_MAX) sim.scale = kept.scale;
+  } catch { /* nothing kept, or nothing can be */ }
+}
+function keep() {
+  try {
+    localStorage.setItem(KEPT, JSON.stringify({ full: sim.full, units: sim.units, particle: sim.particle, scale: sim.scale }));
+  } catch { /* as above */ }
+}
 
 // The address says what is on the screen, so that a link to it shows the same.
 function readAddress() {
@@ -63,8 +95,18 @@ function readAddress() {
   if (rate >= 0.25 && rate <= 8) sim.rate = rate;
   if (q.get('paused') === '1') sim.paused = true;
   if (q.get('panel') === '0') panel.hidden = true;
+
+  if (q.get('view') === 'basic') sim.full = false;
+  else if (q.get('view') === 'full') sim.full = true;
+  if (SYSTEMS.includes(q.get('units'))) sim.units = q.get('units');
+  if (PARTICLE_IDS.includes(q.get('particle'))) sim.particle = q.get('particle');
+  const scale = Number(q.get('scale'));
+  if (q.has('scale') && Number.isInteger(scale) && scale >= SCALE_MIN && scale <= SCALE_MAX) sim.scale = scale;
+  const at = (q.get('probe') || '').split(',').map(Number);
+  if (at.length === 2 && at.every(Number.isFinite)) { sim.probeOn = true; probe.x = at[0]; probe.y = at[1]; }
+
   // ?bare=1: the picture alone, for a thumbnail or a frame in someone's page.
-  if (q.get('bare') === '1') { document.body.classList.add('bare'); panel.hidden = true; }
+  if (q.get('bare') === '1') { document.body.classList.add('bare'); panel.hidden = true; sim.full = false; }
 }
 
 let addressTimer = 0;
@@ -85,7 +127,14 @@ function writeAddress() {
     if (!sim.show.grid) q.set('grid', '0');
     if (sim.show.follow !== !!PRESETS[sim.preset].follow) q.set('follow', sim.show.follow ? '1' : '0');
     if (sim.rate !== RATE) q.set('rate', String(sim.rate));
-    for (const keep of ['lang', 'paused', 'panel', 'bare']) if (old.has(keep)) q.set(keep, old.get(keep));
+    // The view and the units go into the address only once it has named them: a link
+    // then shows what its maker saw, and a plain address leaves the reader's own.
+    if (old.has('view')) q.set('view', sim.full ? 'full' : 'basic');
+    if (old.has('units')) q.set('units', sim.units);
+    if (old.has('particle')) q.set('particle', sim.particle);
+    if (old.has('scale')) q.set('scale', String(sim.scale));
+    if (sim.probeOn && sim.full) q.set('probe', `${probe.x.toFixed(2)},${probe.y.toFixed(2)}`);
+    for (const name of ['lang', 'paused', 'panel', 'bare']) if (old.has(name)) q.set(name, old.get(name));
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 300);
 }
@@ -99,6 +148,7 @@ function start() {
   sim.lines.seed(sim.cm);
   sim.pull = null;
   sim.view.cx = 0; sim.view.cy = 0;
+  probe.clear();
   camera();
 }
 
@@ -106,6 +156,7 @@ function stepOnce() {
   sim.t += STEP;
   sim.motion.step(hist, sim.t, sim.params[sim.preset]);
   sim.lines.append(sim.cm);
+  if (sim.probeOn && sim.full) probe.sample(sim);
 }
 
 /** Where the camera looks: at the charge, or where it was, cutting ahead when the charge leaves. */
@@ -113,12 +164,25 @@ function camera() {
   const { view } = sim;
   const o = hist.slotOf(hist.n - 1) * 6;
   const x = hist.buf[o], y = hist.buf[o + 1];
-  if (sim.show.follow) { view.cx = x; view.cy = y; return; }
-  const m = 0.8;
-  if (x > view.right + m) view.cx += x - view.left + m;
-  else if (x < view.left - m) view.cx -= view.right - x + m;
-  if (y > view.top + m) view.cy += y - view.bottom + m;
-  else if (y < view.bottom - m) view.cy -= view.top - y + m;
+  if (sim.show.follow) { view.cx = x; view.cy = y; }
+  else {
+    const m = 0.8;
+    if (x > view.right + m) view.cx += x - view.left + m;
+    else if (x < view.left - m) view.cx -= view.right - x + m;
+    if (y > view.top + m) view.cy += y - view.bottom + m;
+    else if (y < view.bottom - m) view.cy -= view.top - y + m;
+  }
+  // The probe stands in the lab.  When the camera has left it behind, the next one along
+  // comes into view at the other edge.
+  const w = view.right - view.left, h = view.top - view.bottom;
+  if (probe.x < view.left || probe.x > view.right) {
+    probe.x = view.left + ((((probe.x - view.left) % w) + w) % w);
+    probe.clear();
+  }
+  if (probe.y < view.bottom || probe.y > view.top) {
+    probe.y = view.bottom + ((((probe.y - view.bottom) % h) + h) % h);
+    probe.clear();
+  }
 }
 
 // ----------------------------------------------------------------- the clock
@@ -139,6 +203,7 @@ function frame(now) {
   painter.draw(sim);
   const o = hist.slotOf(hist.n - 1) * 6;
   controls.speed(Math.hypot(hist.buf[o + VX], hist.buf[o + VY]));
+  physicsPanel.update();
   requestAnimationFrame(frame);
 }
 
@@ -146,14 +211,22 @@ function frame(now) {
 
 function layout() {
   const { view } = sim;
+  document.body.classList.toggle('full', sim.full);
+  physics.hidden = !sim.full;
   view.resize(window.innerWidth, window.innerHeight, Math.min(window.devicePixelRatio || 1, 2));
-  // The charge's place is the middle of what the panel leaves free.
-  view.offX = 0; view.offY = 0;
-  if (!panel.hidden) {
-    const r = panel.getBoundingClientRect();
-    if (r.width < view.w * 0.6) view.offX = -(view.w - r.left) / 2;
-    else view.offY = -(view.h - r.top) / 2 + 24;
+  // The charge's place is the middle of what the panels leave free.
+  let left = 0, right = view.w, top = 0, bottom = view.h;
+  for (const el of [panel, physics]) {
+    if (el.hidden) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0) continue;
+    if (r.width > view.w * 0.6) {                       // a sheet across the screen
+      if (r.top > view.h / 2) bottom = Math.min(bottom, r.top); else top = Math.max(top, r.bottom);
+    } else if (r.left > view.w / 2) right = Math.min(right, r.left);
+    else left = Math.max(left, r.right);
   }
+  view.offX = (left + right) / 2 - view.w / 2;
+  view.offY = (top + bottom) / 2 - view.h / 2;
   painter.resize(view);
   map.resize(view);
 }
@@ -161,26 +234,37 @@ window.addEventListener('resize', layout);
 
 // --------------------------------------------------------------- the pointer
 
+let dragging = null;         // 'charge' or 'probe'
 function pullTo(e) {
   const { view } = sim;
   const x = Math.min(view.right - 0.3, Math.max(view.left + 0.3, view.wx(e.clientX)));
   const y = Math.min(view.top - 0.3, Math.max(view.bottom + 0.3, view.wy(e.clientY)));
-  sim.pull = { x, y };
-  sim.motion.pull(x, y);
+  if (dragging === 'probe') {
+    probe.x = x; probe.y = y;
+    probe.clear();
+    writeAddress();
+  } else {
+    sim.pull = { x, y };
+    sim.motion.pull(x, y);
+  }
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (sim.preset !== 'free' || e.button > 0) return;
+  if (e.button > 0) return;
+  if (sim.full && sim.probeOn && probe.hit(sim.view, e.clientX, e.clientY)) dragging = 'probe';
+  else if (sim.preset === 'free') dragging = 'charge';
+  else return;
   canvas.setPointerCapture(e.pointerId);
   document.body.classList.add('grabbing');
   pullTo(e);
 });
-canvas.addEventListener('pointermove', (e) => { if (sim.pull && sim.preset === 'free') pullTo(e); });
-const letGo = () => { sim.pull = null; document.body.classList.remove('grabbing'); };
+canvas.addEventListener('pointermove', (e) => { if (dragging) pullTo(e); });
+const letGo = () => { dragging = null; sim.pull = null; document.body.classList.remove('grabbing'); };
 canvas.addEventListener('pointerup', letGo);
 canvas.addEventListener('pointercancel', letGo);
 
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement
+      || e.target instanceof HTMLAnchorElement || e.target instanceof HTMLSelectElement) return;
   if (e.key === ' ') { e.preventDefault(); act.playPause(); }
   else if (e.key === 'ArrowRight' || e.key === '.') { e.preventDefault(); act.step(); }
 });
@@ -195,6 +279,7 @@ const act = {
     start();
     controls.buildParams();
     controls.refresh();
+    physicsPanel.refresh();
     writeAddress();
   },
   param(name, value) {
@@ -203,10 +288,11 @@ const act = {
     if (sim.motion.restartOnChange) {
       sim.motion.start(hist, sim.t, sim.params[sim.preset]);
       sim.lines.seed(sim.cm);
+      probe.clear();
     }
     writeAddress();
   },
-  sign(s) { sim.sign = s; controls.refresh(); writeAddress(); },
+  sign(s) { sim.sign = s; probe.clear(); controls.refresh(); writeAddress(); },
   show(name, on) { sim.show[name] = on; controls.refresh(); writeAddress(); },
   count(n) { sim.show.count = n; controls.refresh(); writeAddress(); },
   rate(r) { sim.rate = r; controls.refresh(); writeAddress(); },
@@ -217,24 +303,40 @@ const act = {
   },
   reset() { start(); },
   panel(open) { panel.hidden = !open; layout(); controls.refresh(); },
+
+  view(full) {
+    sim.full = full;
+    // On a narrow screen the two panels together leave no room for the picture.
+    if (full && !window.matchMedia('(min-width: 46rem)').matches) panel.hidden = true;
+    keep(); layout(); controls.refresh(); physicsPanel.refresh(); writeAddress();
+  },
+  units(system) { sim.units = system; keep(); sim.scaleLabel = physicsPanel.scaleLabel(); physicsPanel.refresh(); writeAddress(); },
+  particle(id) { sim.particle = id; keep(); physicsPanel.refresh(); writeAddress(); },
+  scale(exponent) { sim.scale = exponent; keep(); sim.scaleLabel = physicsPanel.scaleLabel(); physicsPanel.refresh(); writeAddress(); },
+  probe(on) { sim.probeOn = on; probe.clear(); physicsPanel.refresh(); writeAddress(); },
 };
 
+readKept();
 readAddress();
 const controls = new Controls(sim, act);
+const physicsPanel = new PhysicsPanel(sim, probe, act);
 
 function speak(lang) {
   const t = translator(STRINGS, lang);
   applyStrings(document, t, lang);
   document.title = t('title');
   controls.setLanguage(t, lang);
+  physicsPanel.setLanguage(t, lang);
+  sim.scaleLabel = physicsPanel.scaleLabel();
 }
 const lang = pickLang();
 langSwitch(document.getElementById('lang'), lang, speak);
-speak(lang);
 
 layout();
 start();
+speak(lang);
+layout();                    // again: the panels have their text now, and their size
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, map, STEP, selftest: () => map.selftest(sim) };
+window.emrad = { sim, act, painter, map, probe, STEP, selftest: () => map.selftest(sim) };

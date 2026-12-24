@@ -1,0 +1,45 @@
+// The formulae are MathML written by hand as strings: check that every tag opened is
+// closed, for every motion in both systems of units, and that the two systems differ
+// where they should.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { showFormulae } from '../js/ui/formulas.js';
+import { PRESET_IDS } from '../js/physics/presets.js';
+import { STRINGS } from '../js/strings.js';
+
+const t = (key) => STRINGS.en[key] ?? key;
+
+/** Throws unless the markup's tags nest properly. */
+function wellFormed(html) {
+  const open = [];
+  for (const m of html.matchAll(/<(\/?)([a-z]+)([^>]*?)(\/?)>/g)) {
+    const [, closing, name, , selfClosing] = m;
+    if (selfClosing) continue;
+    if (!closing) open.push(name);
+    else assert.equal(open.pop(), name, `</${name}> closes the wrong tag near "${html.slice(Math.max(0, m.index - 40), m.index + 10)}"`);
+  }
+  assert.deepEqual(open, [], 'tags left open');
+}
+
+test('every formula is well-formed MathML, for every motion, in SI and in Gaussian units', () => {
+  for (const preset of PRESET_IDS) {
+    for (const system of ['si', 'gauss']) {
+      const box = { innerHTML: '' };
+      showFormulae(box, preset, system, t);
+      wellFormed(box.innerHTML);
+      assert.ok(box.innerHTML.includes('<math'), `${preset}, ${system}: no formula`);
+      assert.ok(!box.innerHTML.includes('f.'), `${preset}, ${system}: a caption has no text`);
+    }
+  }
+});
+
+test('ε₀ appears in the SI formulae and nowhere in the Gaussian ones', () => {
+  for (const preset of PRESET_IDS) {
+    const si = { innerHTML: '' }, gauss = { innerHTML: '' };
+    showFormulae(si, preset, 'si', t);
+    showFormulae(gauss, preset, 'gauss', t);
+    assert.ok(si.innerHTML.includes('<mi>ε</mi>'), preset);
+    assert.ok(!gauss.innerHTML.includes('<mi>ε</mi>'), preset);
+  }
+});

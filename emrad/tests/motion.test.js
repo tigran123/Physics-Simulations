@@ -15,9 +15,10 @@ test('between samples the history gives position, velocity and acceleration of t
     hist.sample(t, got); lissajous(t, want);
     for (let c = 0; c < 6; c++) worst[c >> 1] = Math.max(worst[c >> 1], Math.abs(got[c] - want[c]));
   }
+  // The step is 1/32; the errors go as its sixth, fourth and third powers.
   assert.ok(worst[0] < 1e-10, `position error ${worst[0]}`);
-  assert.ok(worst[1] < 1e-8, `velocity error ${worst[1]}`);
-  assert.ok(worst[2] < 1e-6, `acceleration error ${worst[2]}`);
+  assert.ok(worst[1] < 1e-7, `velocity error ${worst[1]}`);
+  assert.ok(worst[2] < 1e-4, `acceleration error ${worst[2]}`);
 });
 
 test('a full history drops its oldest sample and keeps its times', () => {
