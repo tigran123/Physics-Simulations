@@ -177,6 +177,22 @@ export class FieldLines {
   }
 }
 
+/**
+ * What is kept for one slot of the history, and for the lines as a whole, into `out`
+ * from `at`: five numbers.  With retake() below, for going back a step (undo.js).
+ */
+FieldLines.prototype.take = function take(slot, out, at) {
+  out[at] = this.w[slot]; out[at + 1] = this.wd[slot]; out[at + 2] = this.rot[2 * slot]; out[at + 3] = this.rot[2 * slot + 1];
+  out[at + 4] = this.fastSerial;
+};
+/** Puts back what take() kept for `slot`; the history has had its newest sample taken away already. */
+FieldLines.prototype.retake = function retake(slot, from, at) {
+  this.w[slot] = from[at]; this.wd[slot] = from[at + 1]; this.rot[2 * slot] = from[at + 2]; this.rot[2 * slot + 1] = from[at + 3];
+  this.fastSerial = from[at + 4];
+  const newest = this.hist.slotOf(this.hist.n - 1);
+  this.W = this.w[newest]; this.rate = this.wd[newest];
+};
+
 FieldLines.prototype.angleAt = function angleAt(tp) {
   // The angle W at any moment, between samples or beyond them.
   const hist = this.hist, f = (tp - hist.tFirst) / hist.h;

@@ -5,6 +5,7 @@ import { History, STEP, CAPACITY, VX, VY } from './physics/trajectory.js';
 import { FieldLines } from './physics/lines.js';
 import { fieldSum } from './physics/field.js';
 import { traceLines, gridField, between } from './physics/tracer.js';
+import { Undo } from './physics/undo.js';
 import { PRESETS, ALL_IDS, MAX_CHARGES, defaults, makeMotion } from './physics/presets.js';
 import { SYSTEMS, PARTICLES, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physics/units.js';
 import { View } from './render/view.js';
@@ -35,6 +36,7 @@ const SQUARE = 2;            // and what one grid square is on the water, cm: a 
 // (a scene, physics/presets.js) takes as many as it has parts.  The first is the lead:
 // the charge the numbers are about, the one the camera follows, and all there is in a
 // motion of one charge; sim.hist, sim.lines and sim.sign are its own.
+const undo = new Undo(2048, ONE_STEP);       // what lets a step be taken back: 256 steps of it, 32 units of time
 const pool = Array.from({ length: MAX_CHARGES }, () => {
   const h = new History(CAPACITY, STEP);
   return { hist: h, lines: new FieldLines(h), sign: 1 };
@@ -296,8 +298,9 @@ function tendPond(afresh = false) {
 
 // ---------------------------------------------------------------- the motion
 
-/** Begins the motion in force from its beginning. */
+/** Begins the motion in force from its beginning: the clock at nothing, and no step to take back. */
 function start() {
+  sim.t = 0;
   sim.motion = makeMotion(sim.preset, sim.params[sim.preset]);
   sim.charges = pool.slice(0, sim.motion.parts.length);
   sim.hists = sim.charges.map((c) => c.hist);
@@ -307,6 +310,7 @@ function start() {
   if (sim.motion.turn) sim.motion.dir = sim.dir;
   sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);
   for (const c of sim.charges) c.lines.seed(sim.cm);
+  undo.clear(sim.charges.length);
   sim.pull = null;
   sim.view.cx = 0; sim.view.cy = 0;
   probe.clear();
@@ -315,10 +319,17 @@ function start() {
   tendPond(true);
 }
 
-function stepOnce() {
+/** The charges one sample on, and their lines with them; what that overwrites is kept, for a step back. */
+function advance() {
+  undo.before(sim.charges, sim.motion);
   sim.t += STEP;
   sim.motion.step(sim.hists, sim.t, sim.params[sim.preset]);
   for (const c of sim.charges) c.lines.append(sim.cm);
+  undo.after(sim.charges);
+}
+
+function stepOnce() {
+  advance();
   if (sim.water.on && pond.pond) pond.advance(sim);
   if (sim.probeOn && sim.full) probe.sample(sim);
 }
@@ -470,6 +481,7 @@ function frame(now) {
   painter.draw(sim);
   const o = hist.slotOf(hist.n - 1) * 6;
   controls.speed(Math.hypot(hist.buf[o + VX], hist.buf[o + VY]));
+  controls.clock(sim.t, undo.target >= 0);
   physicsPanel.update();
   requestAnimationFrame(frame);
 }
@@ -577,6 +589,7 @@ window.addEventListener('keydown', (e) => {
       || e.target instanceof HTMLAnchorElement || e.target instanceof HTMLSelectElement) return;
   if (e.key === ' ') { e.preventDefault(); act.playPause(); }
   else if (e.key === 'ArrowRight' || e.key === '.') { e.preventDefault(); act.step(); }
+  else if (e.key === 'ArrowLeft' || e.key === ',') { e.preventDefault(); act.back(); }
 });
 
 // -------------------------------------------------------------- the controls
@@ -609,6 +622,7 @@ const act = {
       // A steady motion with a new amplitude is another motion: its history is rewritten.
       sim.motion.start(sim.hists, sim.t, sim.params[sim.preset]);
       for (const c of sim.charges) c.lines.seed(sim.cm);
+      undo.clear();                  // the past has been rewritten: there is none of the old to go back to
       probe.clear();
       exactness();
     }
@@ -629,6 +643,7 @@ const act = {
   medium(n) {
     setMedium(n);
     for (const c of sim.charges) c.lines.seed(sim.cm);      // the same motion, against another light speed
+    undo.clear();
     probe.clear();
     exactness();
     tendPond();                      // and the finger against the water's waves as the charge against light
@@ -647,6 +662,25 @@ const act = {
   step() {
     if (!sim.paused) { sim.paused = true; controls.refresh(); }
     for (let i = 0; i < ONE_STEP; i++) stepOnce();
+  },
+  // One step back: the charges, their past and their field as they were a step ago,
+  // exactly (physics/undo.js).  The pond cannot be run backward, its damping being one
+  // way: it is begun afresh from the past as it now stands, as after a cut of the camera.
+  back() {
+    if (!sim.paused) sim.paused = true;
+    const t0 = sim.t;
+    const undone = undo.back(sim.charges, sim.motion, (again, gone) => { sim.t = t0 - gone * STEP; for (let i = 0; i < again; i++) advance(); });
+    if (undone) {
+      sim.t = t0 - undone * STEP;
+      if (sim.motion.dir) sim.dir = sim.motion.dir;        // a turn round the circle, taken back with the rest
+      sim.pull = null;
+      if (sim.probeOn && sim.full) { probe.back(undone + 1); probe.sample(sim); }
+      camera();
+      exactness();
+      tendPond(true);
+    }
+    controls.refresh();
+    writeAddress();
   },
   // Start again: the motion from its beginning, with every setting as choosing this
   // motion afresh would have it: its sliders, the way round, the particle, the medium,
@@ -724,4 +758,4 @@ layout();                    // again: the panels have their text now, and their
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, map, pond, probe, tips, numbers: physicsPanel, STEP, selftest: () => map.selftest(sim), linesSelftest };
+window.emrad = { sim, act, painter, map, pond, probe, tips, undo, numbers: physicsPanel, STEP, selftest: () => map.selftest(sim), linesSelftest };

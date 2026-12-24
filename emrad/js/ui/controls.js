@@ -20,7 +20,7 @@ const sliderOf = (cm) => Math.log(cm / DEPTH_LOW) / Math.log(DEPTH_SPAN);
 export class Controls {
   /**
    * act: { preset(id), param(name, value), sign(±1), show(name, bool), count(n), rate(r),
-   *        medium(n), water(on), depth(cm), square(cm), playPause(), step(), reset(), panel(open) }
+   *        medium(n), water(on), depth(cm), square(cm), playPause(), step(), back(), reset(), panel(open) }
    */
   constructor(sim, act) {
     this.sim = sim;
@@ -64,6 +64,7 @@ export class Controls {
     $('rate').addEventListener('input', (e) => act.rate(Number(e.target.value)));
     $('play').addEventListener('click', () => act.playPause());
     $('step').addEventListener('click', () => act.step());
+    $('back').addEventListener('click', () => act.back());
     $('reset').addEventListener('click', () => act.reset());
     $('panel-toggle').addEventListener('click', () => act.panel($('panel').hidden));
     for (const b of $('view').querySelectorAll('button')) {
@@ -205,6 +206,16 @@ export class Controls {
     for (const b of $('view').querySelectorAll('button')) {
       b.setAttribute('aria-pressed', String((b.dataset.view === 'full') === sim.full));
     }
+  }
+
+  /**
+   * The moment the picture is of, in the simulator's units of time; and whether there
+   * is a step kept to go back to, which is what the button for it goes by.
+   */
+  clock(t, canGoBack) {
+    const text = this.t('readout.clock', { t: this.num(t, 3) });
+    if (text !== this.lastClock) { $('clock').textContent = text; this.lastClock = text; }
+    if (canGoBack !== this.couldGoBack) { $('back').disabled = !canGoBack; this.couldGoBack = canGoBack; }
   }
 
   /** The speed of the charge, as a fraction of c. */

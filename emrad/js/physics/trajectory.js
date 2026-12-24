@@ -70,6 +70,21 @@ export class History {
     return slot;
   }
 
+  /**
+   * Takes the newest sample away again: push, undone.  If that push dropped the oldest
+   * sample to make room (the history was full), `old` holds it, six numbers from `at`
+   * on, and it is put back where it was.
+   */
+  unpush(old = null, at = 0) {
+    if (this.n === this.cap && old) {
+      // full before the push and full now: the newest sits where the oldest was
+      this.head = (this.head - 1 + this.cap) % this.cap;
+      this.first--;
+      const b = this.buf, o = this.head * 6;
+      for (let k = 0; k < 6; k++) b[o + k] = old[at + k];
+    } else if (this.n > 0) this.n--;
+  }
+
   /** The state at time t into out[0..5]. */
   sample(t, out) {
     const b = this.buf, h = this.h;

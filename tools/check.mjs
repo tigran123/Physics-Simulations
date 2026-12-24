@@ -206,11 +206,20 @@ for (const [lang, dpr] of [['en', 1], ['ru', 2]]) {
     await page.wait(600);
     const h = await page.eval(state);
     if (h.preset !== 'hertz' || h.charges !== 2 || h.mode !== 'flux' || h.pressed !== 'hertz' || !h.address.includes('preset=hertz')) fail(`${what}: the button gave ${JSON.stringify({ ...h, about: undefined })}`);
-    // as fine as the screen, unless slow frames have made it coarser
-    if (!h.shown || (h.buffer !== h.wide && !(h.rough > 0))) fail(`${what}: the lines' canvas is ${h.shown ? 'shown' : 'hidden'}, ${h.buffer} pixels wide on a screen of ${h.wide}`);
+    // as fine as the screen, however coarse the picture the field is worked out in
+    if (!h.shown || h.buffer !== h.wide) fail(`${what}: the lines' canvas is ${h.shown ? 'shown' : 'hidden'}, ${h.buffer} pixels wide on a screen of ${h.wide}`);
     if (!(h.lined > 0.004 && h.lined < 0.2)) fail(`${what}: lines cover ${(100 * h.lined).toFixed(2)}% of the picture`);
     if (!(h.heads > 60 * dpr * dpr)) fail(`${what}: arrowheads make ${h.heads} sampled pixels`);
     if (!(h.about.length > 100)) fail(`${what}: nothing says how the lines are drawn`);
+    // The field worked out as coarsely as it ever is (a point to four CSS pixels): the
+    // lines are still drawn at the screen's pixels, and are no thicker for it.
+    await page.eval(`(() => { const p = window.emrad.map.exactPace; p.level = p.top; p.bar = 1e12; p.patience = 1e9; p.rest(); })()`);
+    await page.wait(400);
+    const coarse = await page.eval(state);
+    const board = await page.eval(`(() => { const m = window.emrad.map; return [m.board.w, Math.round(window.emrad.sim.view.w / 4), m.rough]; })()`);
+    if (board[0] !== board[1] || board[2] !== 4) fail(`${what}: the field was to be worked out ${board[1]} points across, at level 4, and is ${board[0]} at level ${board[2]}`);
+    if (coarse.buffer !== coarse.wide || !(coarse.lined > 0.6 * h.lined && coarse.lined < 1.4 * h.lined)) fail(`${what}: with the field at its coarsest the lines cover ${(100 * coarse.lined).toFixed(2)}% (${(100 * h.lined).toFixed(2)}% at its finest), on a canvas ${coarse.buffer} wide`);
+    await page.eval(`(() => { const p = window.emrad.map.exactPace; p.level = 0; p.bar = 0; p.patience = 60; p.rest(); })()`);
     // switched off, and on again
     await page.eval(`document.getElementById('show-lines').click()`);
     await page.wait(300);
@@ -371,6 +380,66 @@ for (const [query, lang, low, high, what] of [
     const r = await page.eval(`(() => { const v = window.emrad.numbers.value; return { hidden: ['pall', 'peach', 'vphase', 'beam'].every((k) => v[k].parentElement.hidden), of: document.getElementById('numbers-of').hidden, hint: document.getElementById('pattern-hint').textContent }; })()`);
     if (!r.hidden || !r.of || !/arrow/.test(r.hint)) fail(`one charge: the rows of several are ${r.hidden ? 'hidden' : 'shown'}, the pattern is explained as "${r.hint.slice(0, 50)}…"`);
     for (const e of page.errors) fail(`one charge, numbers: ${e}`);
+  } finally {
+    await page.close();
+  }
+}
+
+// The moment of time is shown, under the picture and among the numbers.  A step back is
+// a step forward undone, exactly: the comma and the left arrow take one, as the dot and
+// the right arrow take a step forward, and there is a button for each.  "Start again"
+// puts the clock at nothing, where there is no step back to take.
+{
+  const page = await open('/emrad/?preset=atom&view=full&probe=3,2&water=1', { width: 1440, height: 900 });
+  const state = `(() => {
+    const { sim, pond, numbers, undo } = window.emrad;
+    const now = (h) => { const o = h.slotOf(h.n - 1) * 6; return Array.from(h.buf.subarray(o, o + 6)); };
+    const rect = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    return { t: sim.t, paused: sim.paused, charges: sim.charges.map((c) => now(c.hist)), W: sim.charges.map((c) => c.lines.W), oldest: sim.charges.map((c) => Array.from(c.hist.buf.subarray(c.hist.head * 6, c.hist.head * 6 + 6))),
+      clock: document.getElementById('clock').textContent, time: numbers.value.time.textContent, lines: sim.traced ? sim.traced.length : -1,
+      disabled: document.getElementById('back').disabled, dimple: pond.stats().least, back: rect('back'), step: rect('step'), probe: sim.probe.n };
+  })()`;
+  const same = (a, b) => JSON.stringify([a.t, a.charges, a.W, a.oldest]) === JSON.stringify([b.t, b.charges, b.W, b.oldest]);
+  try {
+    await page.wait(1800);
+    await page.key(' ');
+    await page.wait(200);
+    const a = await page.eval(state);
+    if (!a.paused || !/^t = \d+\.\d{3}$/.test(a.clock) || Math.abs(Number(a.clock.slice(4)) - a.t) > 6e-4) fail(`the clock: at t = ${a.t} it reads "${a.clock}"`);
+    if (!/\d (ns|ps|fs|µs|ms|s)$/.test(a.time) || a.disabled) fail(`the clock: the numbers give the time as "${a.time}"; the step back is ${a.disabled ? 'not ' : ''}to be had`);
+    for (const key of ['.', 'ArrowRight', '.']) await page.key(key);
+    await page.wait(200);
+    const b = await page.eval(state);
+    if (Math.abs(b.t - a.t - 3 * 8 / 64) > 1e-12) fail(`a step forward: three of them took the clock from ${a.t} to ${b.t}`);
+    for (const key of [',', 'ArrowLeft', ',']) await page.key(key);
+    await page.wait(400);
+    const c = await page.eval(state);
+    if (!same(a, c)) fail(`a step back: three forward and three back, and the charges are not where they were (t ${a.t} and ${c.t})`);
+    if (c.clock !== a.clock || c.lines !== a.lines) fail(`a step back: the clock reads "${c.clock}" for "${a.clock}", ${c.lines} lines for ${a.lines}`);
+    // the pond, begun afresh from the past as it now stands, has its dimple
+    if (!(c.dimple < -0.5)) fail(`a step back: the pond has no dimple (${c.dimple})`);
+    // the buttons do the same
+    await page.click(a.step);
+    await page.click(a.back);
+    await page.click(a.back);
+    await page.wait(300);
+    const d = await page.eval(state);
+    if (Math.abs(a.t - d.t - 8 / 64) > 1e-12) fail(`the buttons: one forward and two back took the clock from ${a.t} to ${d.t}`);
+    // started again: no time gone, and none to go back
+    await page.eval(`document.getElementById('reset').click()`);
+    await page.key(' ');
+    await page.wait(300);
+    const z = await page.eval(state);
+    if (!(z.t < 0.5)) fail(`start again: the clock stands at ${z.t}`);
+    await page.eval(`document.getElementById('reset').click()`);
+    await page.eval(`window.emrad.act.playPause()`);       // stopped at the very beginning
+    await page.wait(200);
+    const zero = await page.eval(state);
+    await page.key(',');
+    const still = await page.eval(state);
+    if (zero.t === 0 && (!zero.disabled || still.t !== 0)) fail(`at the beginning there is a step back to take: t = ${still.t}`);
+    for (const e of page.errors) fail(`the clock and the step back: ${e}`);
+    console.log(`${'the clock, and a step back'.padEnd(64)} ${a.clock}; three steps on and three back: the same to the last figure`);
   } finally {
     await page.close();
   }

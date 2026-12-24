@@ -9,7 +9,7 @@ import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
 const $ = (id) => document.getElementById(id);
-export const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'pall', 'peach', 'freq', 'lambda', 'vphase', 'beam', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
+export const ROWS = ['time', 'v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'pall', 'peach', 'freq', 'lambda', 'vphase', 'beam', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow', 'wslowest', 'wfinger', 'wtime'];
 // Photons of visible light (400 to 700 nm) a particle of charge e sends out per
 // centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
 // The probe's rows: its two fields now, and what one division of its plot is each way.
@@ -123,6 +123,7 @@ export class PhysicsPanel {
     const still = Math.hypot(b[o + 2], b[o + 3]) < 1e-6, calm = Math.hypot(b[o + 4], b[o + 5]) < 1e-6;
     const vx = still ? 0 : b[o + 2], vy = still ? 0 : b[o + 3], ax = calm ? 0 : b[o + 4], ay = calm ? 0 : b[o + 5];
     const v = Math.hypot(vx, vy), a = Math.hypot(ax, ay);
+    value.time.textContent = this.q(sim.t * s.time, u.time);
     value.v.textContent = `${sig(v, lang)} c = ${quantity(v * s.speed, this.unit(u.speed), lang, { prefix: false })}`;
     value.gamma.textContent = sig(1 / Math.sqrt(1 - v * v), lang, 4);
     // These three are where the particle's mass is; nothing else here has it, the field least of all.

@@ -35,6 +35,8 @@ export class Probe {
   home() { this.x = 4; this.y = 2.5; }
 
   clear() { this.n = 0; this.head = 0; this.peak = 1e-6; }
+  /** Forgets its newest `n` readings: the clock has been put back by as many samples. */
+  back(n) { this.n = Math.max(0, this.n - n); }
 
   /** Whether the screen point (sx, sy) is on the probe's ring. */
   hit(view, sx, sy) { return Math.hypot(view.sx(this.x) - sx, view.sy(this.y) - sy) < 18; }

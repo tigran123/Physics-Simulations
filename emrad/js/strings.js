@@ -142,11 +142,14 @@ export const STRINGS = {
 
     'time.play': 'Run',
     'time.pause': 'Pause',
-    'time.step': 'One step',
+    'time.step': 'One step forward',
+    'time.back': 'One step back',
+    'time.now': 'The moment shown, counted from the beginning of this motion, in the time light takes to cross one grid square',
     'time.reset': 'Start again, with every setting as at first',
     'time.rate': 'Speed of time',
 
     'readout.speed': 'v = {v} c',
+    'readout.clock': 't = {t}',
 
     'view.aria': 'How much to show',
     'view.basic': 'Basic',
@@ -158,6 +161,7 @@ export const STRINGS = {
     'section.probe': 'Probe',
 
     'readout.v': 'Speed',
+    'readout.time': 'Time',
     'readout.gamma': 'Lorentz factor γ',
     'readout.energy': 'Kinetic energy',
     'readout.momentum': 'Momentum',
@@ -207,6 +211,7 @@ export const STRINGS = {
     'probe.df': 'Grid step in field',
     'tips.hover': 'Explanations on hover',
     'tips.tap': 'Explanations on tap',
+    'tip.time': 'The moment the picture shows, counted from the beginning of this motion, in a laboratory\'s units. One unit of the simulator\'s time, the unit of the t under the picture, is the time light takes to cross one grid square: the square\'s size divided by c. Another motion, or "start again", sets it back to nothing; a step back takes it back a step.',
     'tip.v': 'How fast the charge is moving now: as a fraction of c, the speed of light in vacuum, and in ordinary units. It can come as near to c as you like and never reach it.',
     'tip.gamma': 'γ = 1/√(1 − v²/c²): 1 at rest, and growing without limit as the speed nears c. A moving clock runs slow by this factor, a moving rod is shorter by it, and the particle\'s whole energy is γmc². The field of a charge in uniform motion is flattened the more, the greater γ is.',
     'tip.energy': 'The energy of the chosen particle\'s motion, (γ − 1)mc², in electronvolts: 1 eV is what a charge e gains in falling through one volt. The particle\'s mass is in it: at the same speed a proton has 1836 times the energy of an electron.',
@@ -404,11 +409,14 @@ export const STRINGS = {
 
     'time.play': 'Пуск',
     'time.pause': 'Пауза',
-    'time.step': 'Один шаг',
+    'time.step': 'Шаг вперёд',
+    'time.back': 'Шаг назад',
+    'time.now': 'Показанный момент, считая от начала этого движения, в единицах времени, за которое свет проходит одну клетку сетки',
     'time.reset': 'Сначала, с исходными настройками',
     'time.rate': 'Ход времени',
 
     'readout.speed': 'v = {v} c',
+    'readout.clock': 't = {t}',
 
     'view.aria': 'Сколько показывать',
     'view.basic': 'Просто',
@@ -420,6 +428,7 @@ export const STRINGS = {
     'section.probe': 'Зонд',
 
     'readout.v': 'Скорость',
+    'readout.time': 'Время',
     'readout.gamma': 'Лоренц-фактор γ',
     'readout.energy': 'Кинетическая энергия',
     'readout.momentum': 'Импульс',
@@ -469,6 +478,7 @@ export const STRINGS = {
     'probe.df': 'Шаг сетки по полю',
     'tips.hover': 'Пояснения при наведении',
     'tips.tap': 'Пояснения по нажатию',
+    'tip.time': 'Момент, который показывает картинка, считая от начала этого движения, в лабораторных единицах. Единица времени симулятора — та, в которой дано t под картинкой, — это время, за которое свет проходит одну клетку сетки: размер клетки, делённый на c. Другое движение или «сначала» обнуляют его; шаг назад возвращает его на шаг.',
     'tip.v': 'С какой скоростью заряд движется сейчас: в долях c, скорости света в вакууме, и в обычных единицах. К c она может подойти сколь угодно близко, но достичь её не может.',
     'tip.gamma': 'γ = 1/√(1 − v²/c²): единица в покое и неограниченно растёт, когда скорость приближается к c. Во столько раз медленнее идут движущиеся часы и короче движущийся стержень, а полная энергия частицы равна γmc². Поле равномерно движущегося заряда сплюснуто тем сильнее, чем больше γ.',
     'tip.energy': 'Энергия движения выбранной частицы, (γ − 1)mc², в электронвольтах: 1 эВ приобретает заряд e, пройдя разность потенциалов в один вольт. В неё входит масса частицы: при одной и той же скорости энергия протона в 1836 раз больше, чем электрона.',

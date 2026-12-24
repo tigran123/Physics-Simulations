@@ -255,6 +255,7 @@ canvas.plot { position: static; display: block; margin: 0.2rem auto 0.3rem; inse
 }
 .transport .rate { width: 9.5rem; margin: 0 0.3rem; }
 .transport .speed { font-family: var(--mono); font-size: 0.86rem; min-width: 6.2rem; color: var(--text); white-space: nowrap; }
+.transport .clock { min-width: 5.6rem; }
 body:not(.paused) .icon-play, body.paused .icon-pause { display: none; }
 
 body.bare .topbar, body.bare .transport { display: none; }
@@ -266,8 +267,8 @@ body.bare .topbar, body.bare .transport { display: none; }
   .panel {
     top: auto;
     left: 0.5rem; right: 0.5rem;
-    bottom: 4.6rem;
-    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.9rem);
+    bottom: 6.3rem;
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5.6rem);
     width: auto;
     max-height: 46dvh;
   }
@@ -282,8 +283,9 @@ body.bare .topbar, body.bare .transport { display: none; }
   .topbar .segmented.text button { padding: 0 0.5rem; font-size: 0.74rem; }
   .topbar .lang-switch button { padding: 0.2em 0.55em; font-size: 0.74rem; }
   .topbar .theme-switch button { padding: 0.24em 0.45em; }
-  .transport { gap: 0.4rem; padding-right: 0.7rem; }
-  .transport .rate { width: 6.5rem; }
+  /* On a narrow screen the bar is as wide as the screen and has two rows: the buttons and the slider, and under them the moment and the speed. */
+  .transport { width: calc(100vw - 1rem); flex-wrap: wrap; justify-content: center; gap: 0.1rem 0.4rem; padding: 0.4rem 0.6rem 0.35rem; border-radius: 1.5rem; }
+  .transport .rate { flex: 1 1 4.5rem; width: auto; margin: 0 0.2rem; }
   .transport .rate label { display: none; }
-  .transport .speed { min-width: 5.4rem; font-size: 0.8rem; }
+  .transport .speed { flex: 0 0 46%; min-width: 0; font-size: 0.8rem; text-align: center; }
 }

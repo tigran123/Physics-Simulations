@@ -208,6 +208,15 @@ export class Scene {
     this.parts.forEach(({ motion }, i) => motion.step(hs[i], t, p));
   }
   /**
+   * Everything the motions carry from one step to the next (where each is in its swing,
+   * its turn, its programme; where the pointer is pulling), as a copy to be kept; and
+   * load() puts such a copy back.  With the histories restored beside it (undo.js) that
+   * is the scene as it was.
+   */
+  save() { return this.parts.map(({ motion }) => kept(motion)); }
+  load(state) { this.parts.forEach(({ motion }, i) => putBack(motion, state[i])); }
+
+  /**
    * The pointer, at (x, y), takes hold of the nearest charge that can be pulled; where
    * the charges are is in their histories.  Returns which part that is.
    */
@@ -219,6 +228,27 @@ export class Scene {
       if (d < best) { best = d; this.held = i; }
     });
     return this.held;
+  }
+}
+
+/** A copy of what an object holds in numbers, down through what it is made of; what it can do is left out. */
+function kept(x) {
+  if (ArrayBuffer.isView(x)) return x.slice();
+  if (Array.isArray(x)) return x.map(kept);
+  if (x && typeof x === 'object') {
+    const o = {};
+    for (const k of Object.keys(x)) if (typeof x[k] !== 'function') o[k] = kept(x[k]);
+    return o;
+  }
+  return x;
+}
+/** Puts such a copy back into the object it was taken of, in place. */
+function putBack(into, from) {
+  for (const k of Object.keys(from)) {
+    const v = from[k];
+    if (ArrayBuffer.isView(v)) into[k].set(v);
+    else if (v && typeof v === 'object') putBack(into[k], v);
+    else into[k] = v;
   }
 }
 
