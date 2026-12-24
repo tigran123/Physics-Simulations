@@ -588,8 +588,10 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement
       || e.target instanceof HTMLAnchorElement || e.target instanceof HTMLSelectElement) return;
   if (e.key === ' ') { e.preventDefault(); act.playPause(); }
-  else if (e.key === 'ArrowRight' || e.key === '.') { e.preventDefault(); act.step(); }
-  else if (e.key === 'ArrowLeft' || e.key === ',') { e.preventDefault(); act.back(); }
+  // The two keys by their place on the keyboard as well as by what they type: in the
+  // Russian layout they type «ю» and «б».
+  else if (e.key === 'ArrowRight' || e.key === '.' || e.code === 'Period') { e.preventDefault(); act.step(); }
+  else if (e.key === 'ArrowLeft' || e.key === ',' || e.code === 'Comma') { e.preventDefault(); act.back(); }
 });
 
 // -------------------------------------------------------------- the controls
@@ -684,8 +686,9 @@ const act = {
   },
   // Start again: the motion from its beginning, with every setting as choosing this
   // motion afresh would have it: its sliders, the way round, the particle, the medium,
-  // what is drawn, the pond's depth and size, where the probe stands, the speed of time;
-  // and the clock runs.  (A steady motion has no beginning to go back to: begun again
+  // what is drawn, the pond's depth and size, where the probe stands, the speed of time.
+  // The clock is put at nothing and left as it is found: running if it was running, and
+  // stopped if it was stopped, so that a motion can be stepped through from its beginning.  (A steady motion has no beginning to go back to: begun again
   // with the settings it had, a circle would show the same picture with the charge moved.)
   // Left alone is how the reader has arranged the screen: the view and the panels, the
   // units and the scale, whether the pond and the probe are out, the language, the theme.
@@ -697,7 +700,7 @@ const act = {
     setParticle(PRESETS[id].particle || PARTICLE);
     setMedium(PRESETS[id].medium || 1);
     sim.water.depth = DEPTH; sim.water.square = SQUARE;
-    sim.rate = RATE; sim.paused = false;
+    sim.rate = RATE;
     probe.home();
     start();
     waterWords();

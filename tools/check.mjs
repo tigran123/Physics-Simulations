@@ -407,6 +407,14 @@ for (const [query, lang, low, high, what] of [
     const a = await page.eval(state);
     if (!a.paused || !/^t = \d+\.\d{3}$/.test(a.clock) || Math.abs(Number(a.clock.slice(4)) - a.t) > 6e-4) fail(`the clock: at t = ${a.t} it reads "${a.clock}"`);
     if (!/\d (ns|ps|fs|µs|ms|s)$/.test(a.time) || a.disabled) fail(`the clock: the numbers give the time as "${a.time}"; the step back is ${a.disabled ? 'not ' : ''}to be had`);
+    // The buttons say which keys do the same.
+    const titles = await page.eval(`['back', 'step', 'play'].map((id) => document.getElementById(id).title)`);
+    if (!/,.*←/.test(titles[0]) || !/\..*→/.test(titles[1]) || !/space/.test(titles[2])) fail(`the buttons do not name their keys: ${JSON.stringify(titles)}`);
+    // And the keys are known by their place too: in the Russian layout they type other letters.
+    await page.eval(`(() => { for (const [key, code] of [['ю', 'Period'], ['б', 'Comma']]) window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true })); })()`);
+    await page.wait(300);
+    const ru = await page.eval(state);
+    if (!same(a, ru)) fail(`the keys in the Russian layout: «ю» then «б» should leave things where they were (t ${a.t} and ${ru.t})`);
     for (const key of ['.', 'ArrowRight', '.']) await page.key(key);
     await page.wait(200);
     const b = await page.eval(state);
@@ -425,19 +433,29 @@ for (const [query, lang, low, high, what] of [
     await page.wait(300);
     const d = await page.eval(state);
     if (Math.abs(a.t - d.t - 8 / 64) > 1e-12) fail(`the buttons: one forward and two back took the clock from ${a.t} to ${d.t}`);
-    // started again: no time gone, and none to go back
+    // Started again while stopped: stopped still, at nothing, with no step back to take;
+    // and from there the motion can be stepped through from its beginning.
     await page.eval(`document.getElementById('reset').click()`);
-    await page.key(' ');
     await page.wait(300);
     const z = await page.eval(state);
-    if (!(z.t < 0.5)) fail(`start again: the clock stands at ${z.t}`);
-    await page.eval(`document.getElementById('reset').click()`);
-    await page.eval(`window.emrad.act.playPause()`);       // stopped at the very beginning
-    await page.wait(200);
-    const zero = await page.eval(state);
+    if (!(z.t === 0 && z.paused && z.disabled && z.clock === 't = 0.000')) fail(`start again, stopped: t = ${z.t}, ${z.paused ? 'stopped' : 'running'}, the clock reads "${z.clock}", a step back is ${z.disabled ? 'not ' : ''}to be had`);
     await page.key(',');
-    const still = await page.eval(state);
-    if (zero.t === 0 && (!zero.disabled || still.t !== 0)) fail(`at the beginning there is a step back to take: t = ${still.t}`);
+    await page.key('.');
+    await page.wait(200);
+    const one = await page.eval(state);
+    if (!(one.t === 8 / 64 && one.paused && !one.disabled)) fail(`from the beginning, one step on: t = ${one.t}, ${one.paused ? 'stopped' : 'running'}`);
+    await page.key(',');
+    await page.key(',');
+    await page.wait(200);
+    const none = await page.eval(state);
+    if (!(none.t === 0 && none.disabled && same(z, none))) fail(`and back to the beginning: t = ${none.t}`);
+    // Started again while running: it runs.
+    await page.key(' ');
+    await page.wait(300);
+    await page.eval(`document.getElementById('reset').click()`);
+    await page.wait(700);
+    const going = await page.eval(state);
+    if (going.paused || !(going.t > 0.1)) fail(`start again, running: ${going.paused ? 'stopped' : 'running'}, at t = ${going.t}`);
     for (const e of page.errors) fail(`the clock and the step back: ${e}`);
     console.log(`${'the clock, and a step back'.padEnd(64)} ${a.clock}; three steps on and three back: the same to the last figure`);
   } finally {
@@ -673,13 +691,14 @@ for (const lang of ['en', 'ru']) {
     if (!(r.particle === 'proton' && r.pressed === 'proton')) fail(`start again: the particle is ${r.particle}, the panel says ${r.pressed}`);
     if (r.n !== 1) fail(`start again: the medium is still n = ${r.n}`);
     if (!same(r.show, { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, follow: false })) fail(`start again: what is drawn is ${JSON.stringify(r.show)}`);
-    if (!(r.rate === 3 && !r.paused && r.t > a.t + 1)) fail(`start again: rate ${r.rate}, paused ${r.paused}, the clock at ${r.t} from ${a.t}`);
+    // (it was stopped, and is stopped still, at the beginning: the clock is left as it is found)
+    if (!(r.rate === 3 && r.paused && r.t === 0)) fail(`start again: rate ${r.rate}, paused ${r.paused}, the clock at ${r.t} from ${a.t}`);
     if (!same(r.sliders, { beta: 0.5, medium: 1, rate: 3 })) fail(`start again: the page's sliders stand at ${JSON.stringify(r.sliders)}`);
     if (!(Math.abs(r.fastest - 0.5) < 1e-12)) fail(`start again: the history still holds a speed of ${r.fastest}`);
     if (!same(r.water, [true, 0.5, 2])) fail(`start again: the pond is ${JSON.stringify(r.water)} (on, depth, square)`);
     if (!same(r.probe, [true, 4, 2.5])) fail(`start again: the probe is ${JSON.stringify(r.probe)} (out, x, y)`);
     if (!(r.full && r.units === 'gauss')) fail(`start again: the view or the units were changed (${r.full}, ${r.units})`);
-    for (const gone of ['dir=', 'particle=', 'n=', 'fronts=', 'map=', 'gain=', 'arrows=', 'grid=', 'count=', 'rate=', 'depth=', 'square=', 'paused=']) {
+    for (const gone of ['dir=', 'particle=', 'n=', 'fronts=', 'map=', 'gain=', 'arrows=', 'grid=', 'count=', 'rate=', 'depth=', 'square=']) {
       if (r.address.includes('&' + gone)) fail(`start again: the address still says ${gone} (${r.address})`);
     }
     if (!r.address.includes('water=1') || !r.address.includes('beta=0.5')) fail(`start again: the address is ${r.address}`);
