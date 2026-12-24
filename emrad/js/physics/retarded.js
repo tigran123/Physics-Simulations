@@ -73,7 +73,11 @@ function beforeBuffer(hist, cm, px, py, t, s) {
   const A = cm * cm - vx * vx - vy * vy;
   const B = cm * cm * T - (dx * vx + dy * vy);
   const C = dx * dx + dy * dy - cm * cm * T * T;
-  const u = (B - Math.sqrt(Math.max(0, B * B + A * C))) / A;
+  // The root (B − S)/A, written so that two nearly equal numbers are never subtracted:
+  // ahead of a fast charge B and S agree to many digits.  (The shader, with 32-bit
+  // floats, needs this; here it is for keeping the two alike.)
+  const S = Math.sqrt(Math.max(0, B * B + A * C));
+  const u = B > 0 ? -C / (B + S) : (B - S) / A;
   const tp = hist.tFirst + u;
   s[0] = b[o] + vx * u; s[1] = b[o + 1] + vy * u;
   s[2] = vx; s[3] = vy; s[4] = 0; s[5] = 0;

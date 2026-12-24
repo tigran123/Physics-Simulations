@@ -21,7 +21,15 @@ home page that lists the simulators, and one folder per simulator. `emrad/` is t
 ## Checking a change
 
     npm test                                             # physics, in Node
+    npm run check                                        # every motion, in headless Chrome
     node tools/shot.mjs /emrad/ --wait 1500 --shot out/x.png   # then look at the picture
+
+`npm run check` is the one that catches a shader that has drifted from the JavaScript it
+copies: `emrad/js/render/shaders.js` is `physics/retarded.js` and `physics/field.js` over
+again in GLSL, and `FieldMap.selftest()` compares the two at 2,500 points. A change to
+either side is not done until it passes. In the shader, never differentiate a position:
+32-bit floats over a step of 1/64 turn rounding into a false acceleration (the comment on
+`between()` has the story).
 
 `shot.mjs` exits 1 if the page logged an error. Its header lists what it can do (drag,
 click, keys, evaluate an expression). `out/` is not committed.

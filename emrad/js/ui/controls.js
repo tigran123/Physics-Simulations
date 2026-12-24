@@ -29,9 +29,11 @@ export class Controls {
     for (const b of $('sign').querySelectorAll('button')) {
       b.addEventListener('click', () => act.sign(Number(b.dataset.sign)));
     }
-    for (const name of ['lines', 'fronts', 'grid', 'follow']) {
+    for (const name of ['lines', 'arrows', 'fronts', 'grid', 'follow']) {
       $(`show-${name}`).addEventListener('change', (e) => act.show(name, e.target.checked));
     }
+    $('show-map').addEventListener('change', (e) => act.show('map', e.target.value));
+    $('show-gain').addEventListener('input', (e) => act.show('gain', Number(e.target.value)));
     $('show-count').addEventListener('input', (e) => act.count(Number(e.target.value)));
     $('rate').addEventListener('input', (e) => act.rate(Number(e.target.value)));
     $('play').addEventListener('click', () => act.playPause());
@@ -88,7 +90,13 @@ export class Controls {
     for (const b of $('sign').querySelectorAll('button')) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.sign) === sim.sign));
     }
-    for (const name of ['lines', 'fronts', 'grid', 'follow']) $(`show-${name}`).checked = sim.show[name];
+    for (const name of ['lines', 'arrows', 'fronts', 'grid', 'follow']) $(`show-${name}`).checked = sim.show[name];
+    $('show-map').value = sim.show.map;
+    $('show-map').disabled = !sim.mapWorks;
+    $('map-note').hidden = sim.mapWorks;
+    $('show-gain').value = sim.show.gain;
+    $('show-gain-out').textContent = '×' + this.num(Math.pow(10, sim.show.gain), sim.show.gain < 0 ? 2 : 1);
+    $('gain-row').classList.toggle('off', sim.show.map === 'off' || !sim.mapWorks);
     $('show-count').value = sim.show.count;
     $('show-count-out').textContent = String(sim.show.count);
     $('count-row').classList.toggle('off', !sim.show.lines);

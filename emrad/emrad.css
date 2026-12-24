@@ -74,6 +74,18 @@ body.grabbing #draw { cursor: grabbing; }
   font-size: 0.9rem;
 }
 
+select {
+  min-width: 0;
+  flex: 0 1 auto;
+  background: #0b0e15;
+  border: 1px solid var(--panel-edge);
+  border-radius: 7px;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.86rem;
+}
+.row label { flex: none; margin-right: 0.6rem; }
+.row select { max-width: 9.2rem; }
+
 .segmented { display: inline-flex; border: 1px solid var(--panel-edge); border-radius: 999px; overflow: hidden; }
 .segmented button {
   border: 0;

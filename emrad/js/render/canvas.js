@@ -3,10 +3,13 @@
 
 import { FieldLines } from '../physics/lines.js';
 import { VX, VY } from '../physics/trajectory.js';
+import { fieldLW, EVX, EVY, ERX, ERY } from '../physics/field.js';
 
 const COLOR = {
   line: 'rgba(255, 207, 92, 0.9)',
   arrow: 'rgba(255, 221, 140, 1)',
+  lineOnMap: 'rgba(255, 246, 222, 0.88)',     // over the coloured map amber is lost on red
+  arrowOnMap: 'rgba(255, 250, 235, 1)',
   front: 'rgba(120, 205, 255, 0.34)',
   grid: 'rgba(255, 255, 255, 0.045)',
   gridMajor: 'rgba(255, 255, 255, 0.10)',
@@ -17,6 +20,7 @@ const COLOR = {
 
 const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
 const FRONT_EVERY = 1;                        // a wavefront is sent out every so often, in time units
+const NEEDLE_GAP = 46;                         // the field arrows stand this far apart, in pixels
 const SEGMENT = 6;                            // no piece of a drawn line is much longer than this, in pixels
 const ARROW_APART = 55;                       // nor two arrowheads on a line nearer than this
 
@@ -27,6 +31,7 @@ export class Painter {
     this.fan = FieldLines.fan(24);
     this.p = [0, 0]; this.q = [0, 0];
     this.s = new Float64Array(6);
+    this.f = new Float64Array(9);
   }
 
   resize(view) {
@@ -40,6 +45,7 @@ export class Painter {
     ctx.clearRect(0, 0, view.w, view.h);
     if (sim.show.grid) this.grid(view);
     if (sim.show.fronts) this.fronts(sim);
+    if (sim.show.arrows && sim.lines.valid) this.needles(sim);
     if (sim.show.lines && sim.lines.valid) this.lines(sim);
     if (sim.pull) this.pull(sim);
     this.charge(sim);
@@ -142,12 +148,52 @@ export class Painter {
         if (d > 1e-9) ctx.lineTo(view.sx(p[0] + far * dx / d), view.sy(p[1] + far * dy / d));
       }
     }
+    const onMap = sim.mapWorks && sim.show.map !== 'off';
     ctx.lineWidth = 1.3;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = COLOR.line;
+    ctx.strokeStyle = onMap ? COLOR.lineOnMap : COLOR.line;
     ctx.stroke();
 
-    this.arrows(sim, fan, N, b0x, b0y);
+    this.arrows(sim, fan, N, b0x, b0y, onMap ? COLOR.arrowOnMap : COLOR.arrow);
+  }
+
+  /**
+   * The electric field as a field of arrows, one at each point of a grid fixed in the
+   * lab: each points the way the field does there, and the stronger the field the
+   * brighter the arrow.  Their length says nothing: the field's strength ranges too far.
+   */
+  needles(sim) {
+    const { hist, view, cm } = sim, ctx = this.ctx, f = this.f;
+    const t = hist.tLast, gap = NEEDLE_GAP / view.scale, half = 0.31 * NEEDLE_GAP;
+    const o = hist.slotOf(hist.n - 1) * 6;
+    const qx = hist.buf[o], qy = hist.buf[o + 1];
+    const LEVELS = 6;
+    const paths = Array.from({ length: LEVELS }, () => new Path2D());
+    for (let x = Math.ceil(view.left / gap) * gap; x <= view.right; x += gap) {
+      for (let y = Math.ceil(view.bottom / gap) * gap; y <= view.top; y += gap) {
+        if (Math.hypot(x - qx, y - qy) < 0.3 * gap) continue;
+        fieldLW(hist, cm, x, y, t, f);
+        const ex = sim.sign * (f[EVX] + f[ERX]), ey = sim.sign * (f[EVY] + f[ERY]);
+        const e = Math.hypot(ex, ey);
+        if (!(e > 0)) continue;
+        const ux = (ex / e) * half, uy = (-ey / e) * half;         // screen y is down
+        const level = Math.min(LEVELS - 1, Math.floor(LEVELS * Math.pow((6 * e) / (1 + 6 * e), 0.6)));
+        const path = paths[level], sx = view.sx(x), sy = view.sy(y);
+        path.moveTo(sx - ux, sy - uy);
+        path.lineTo(sx + ux, sy + uy);
+        path.moveTo(sx + ux - 0.45 * ux + 0.32 * uy, sy + uy - 0.45 * uy - 0.32 * ux);
+        path.lineTo(sx + ux, sy + uy);
+        path.lineTo(sx + ux - 0.45 * ux - 0.32 * uy, sy + uy - 0.45 * uy + 0.32 * ux);
+      }
+    }
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let level = 0; level < LEVELS; level++) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.1 + 0.8 * (level + 0.5) / LEVELS).toFixed(3)})`;
+      ctx.stroke(paths[level]);
+    }
+    ctx.lineCap = 'butt';
   }
 
   /**
@@ -155,7 +201,7 @@ export class Painter {
    * charge.  Each sits on the point that left the charge a fixed time ago, so on a charge
    * at rest they stand still, and a kink passes through them.
    */
-  arrows(sim, fan, N, b0x, b0y) {
+  arrows(sim, fan, N, b0x, b0y, color) {
     const { hist, lines, view, cm } = sim, ctx = this.ctx;
     const n = hist.n, t = hist.tLast, p = this.p, q = this.q;
     const W = view.w, H = view.h;
@@ -198,7 +244,7 @@ export class Painter {
         ctx.closePath();
       }
     }
-    ctx.fillStyle = COLOR.arrow;
+    ctx.fillStyle = color;
     ctx.fill();
   }
 

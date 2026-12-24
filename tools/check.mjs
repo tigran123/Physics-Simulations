@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// The simulator in a real browser, end to end: every motion loads and runs with nothing
+// logged as an error, the picture is not blank, and the field the graphics card computes
+// is the field physics/field.js computes.  `npm test` covers the physics alone, in Node;
+// this covers what only a browser can show.  Needs an installed Chrome.
+//
+//     node tools/check.mjs            # or: npm run check
+
+import { open } from './shot.mjs';
+
+const CASES = [
+  'preset=free',
+  'preset=uniform&beta=0.5',
+  'preset=uniform&beta=0.99',
+  'preset=kink',
+  'preset=harmonic&beta=0.4',
+  'preset=harmonic&beta=0.95&amp=1',
+  'preset=circular&beta=0.5',
+  'preset=circular&beta=0.95&radius=3',
+  'preset=circular&beta=0.9&sign=-1&map=b&arrows=1&fronts=1&lang=ru',
+];
+const TOLERANCE = 5e-3;      // of the field's size; a float's rounding stays well inside it
+
+let failed = 0;
+const fail = (what) => { failed++; console.log('  FAIL  ' + what); };
+
+for (const query of CASES) {
+  const page = await open(`/emrad/?${query}&panel=0`);
+  try {
+    await page.wait(1500);
+    const r = await page.eval(`(() => {
+      const { sim } = window.emrad;
+      const test = window.emrad.selftest();
+      // how much of the lines' canvas has anything on it
+      const c = document.getElementById('draw');
+      const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let inked = 0;
+      for (let i = 3; i < px.length; i += 4 * 97) if (px[i] > 0) inked++;
+      return { test, inked, n: sim.hist.n, fastest: sim.hist.maxSpeed(), valid: sim.lines.valid, t: sim.t };
+    })()`);
+    const notes = [];
+    if (r.test.skipped) notes.push(`field map not compared: ${r.test.skipped}`);
+    else if (!(r.test.worst < TOLERANCE)) fail(`${query}: the shader's field differs from the reference by ${r.test.worst} at ${r.test.worstAt}`);
+    if (!(r.fastest < 1)) fail(`${query}: the charge reached light speed (${r.fastest})`);
+    if (!r.valid) fail(`${query}: field lines declared invalid`);
+    if (r.inked < 50) fail(`${query}: almost nothing drawn (${r.inked} sampled pixels)`);
+    if (!(r.t > 1)) fail(`${query}: the clock is not running (t = ${r.t})`);
+    for (const e of page.errors) fail(`${query}: ${e}`);
+    const worst = r.test.skipped ? 'n/a' : r.test.worst.toExponential(1);
+    console.log(`${query.padEnd(64)} shader vs reference ${worst}  ${notes.join('; ')}`);
+  } finally {
+    await page.close();
+  }
+}
+
+// The hand: a drag must move the charge, radiate, and leave it below light speed.
+{
+  const page = await open('/emrad/?preset=free&panel=0');
+  try {
+    await page.wait(400);
+    await page.drag([[640, 400], [900, 300], [400, 220], [300, 600], [800, 640]], 1400);
+    await page.wait(300);
+    const r = await page.eval(`(() => {
+      const { sim } = window.emrad, h = sim.hist;
+      let moved = 0, accel = 0;
+      for (let j = 0; j < h.n; j++) {
+        const o = h.slotOf(j) * 6;
+        moved = Math.max(moved, Math.hypot(h.buf[o], h.buf[o + 1]));
+        accel = Math.max(accel, Math.hypot(h.buf[o + 4], h.buf[o + 5]));
+      }
+      return { moved, accel, fastest: h.maxSpeed(), test: window.emrad.selftest() };
+    })()`);
+    if (!(r.moved > 1)) fail(`drag: the charge did not move (${r.moved})`);
+    if (!(r.accel > 0.5)) fail(`drag: no acceleration recorded (${r.accel})`);
+    if (!(r.fastest < 1)) fail(`drag: the charge reached light speed (${r.fastest})`);
+    if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`drag: shader differs from the reference by ${r.test.worst}`);
+    for (const e of page.errors) fail(`drag: ${e}`);
+    console.log(`${'a drag across the screen'.padEnd(64)} fastest ${r.fastest.toFixed(3)} c, shader vs reference ${r.test.skipped ? 'n/a' : r.test.worst.toExponential(1)}`);
+  } finally {
+    await page.close();
+  }
+}
+
+// The home page.
+{
+  const page = await open('/?lang=ru');
+  try {
+    await page.wait(300);
+    const cards = await page.eval(`document.querySelectorAll('.card a').length`);
+    if (!(cards >= 1)) fail('home page: no simulator listed');
+    for (const e of page.errors) fail(`home page: ${e}`);
+    console.log(`${'the home page'.padEnd(64)} ${cards} simulator(s) listed`);
+  } finally {
+    await page.close();
+  }
+}
+
+console.log(failed ? `\n${failed} failure(s)` : '\nall good');
+process.exit(failed ? 1 : 0);

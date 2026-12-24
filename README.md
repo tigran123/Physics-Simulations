@@ -18,11 +18,14 @@ needed. Any static one does:
 ## Tests
 
     npm test                  # the physics, in Node: node --test "emrad/tests/*.test.js"
+    npm run check             # the pages, in headless Chrome: node tools/check.mjs
     node tools/shot.mjs /emrad/ --wait 1500 --shot out/emrad.png
 
-`tools/shot.mjs` opens a page in headless Chrome, can drag the mouse over it and save a
-screenshot, and reports any error the page logged. It needs Node 22 or later and an
-installed Chrome, and nothing else.
+`npm run check` loads every motion of the simulator, fails on anything a page logs as an
+error, and compares the field the graphics card computes with the field the tested
+JavaScript computes, point by point. `tools/shot.mjs` opens one page, can drag the mouse
+over it and save a screenshot. Both need Node 22 or later and an installed Chrome, and
+nothing else.
 
 ## Deploying
 

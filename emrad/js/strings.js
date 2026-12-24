@@ -32,6 +32,14 @@ export const STRINGS = {
     'show.lines': 'Field lines',
     'show.count': 'Number of lines',
     'show.fronts': 'Wavefronts',
+    'show.map': 'Field in colour',
+    'map.off': 'None',
+    'map.rad': 'Radiation',
+    'map.e': 'Electric field, strength',
+    'map.b': 'Magnetic field',
+    'map.s': 'Energy flow',
+    'show.gain': 'Brightness',
+    'show.arrows': 'Field arrows',
     'show.grid': 'Grid',
     'show.follow': 'Follow the charge',
     'charge': 'Charge',
@@ -46,6 +54,7 @@ export const STRINGS = {
 
     'readout.speed': 'v = {v} c',
     'note.nolines': 'No field lines above the speed of light in the medium.',
+    'note.nomap': 'This browser has no WebGL 2, so the field cannot be shown in colour.',
   },
 
   ru: {
@@ -78,6 +87,14 @@ export const STRINGS = {
     'show.lines': 'Силовые линии',
     'show.count': 'Число линий',
     'show.fronts': 'Волновые фронты',
+    'show.map': 'Поле в цвете',
+    'map.off': 'Нет',
+    'map.rad': 'Излучение',
+    'map.e': 'Электрическое поле, величина',
+    'map.b': 'Магнитное поле',
+    'map.s': 'Поток энергии',
+    'show.gain': 'Яркость',
+    'show.arrows': 'Стрелки поля',
     'show.grid': 'Сетка',
     'show.follow': 'Следить за зарядом',
     'charge': 'Заряд',
@@ -92,5 +109,6 @@ export const STRINGS = {
 
     'readout.speed': 'v = {v} c',
     'note.nolines': 'Выше скорости света в среде силовых линий нет.',
+    'note.nomap': 'В этом браузере нет WebGL 2, поэтому показать поле в цвете нельзя.',
   },
 };

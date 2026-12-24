@@ -6,6 +6,7 @@ import { FieldLines } from './physics/lines.js';
 import { PRESETS, PRESET_IDS, defaults, makeMotion } from './physics/presets.js';
 import { View } from './render/view.js';
 import { Painter } from './render/canvas.js';
+import { FieldMap, MAP_MODES } from './render/glmap.js';
 import { Controls } from './ui/controls.js';
 import { pickLang, translator, applyStrings, langSwitch } from '../../shared/i18n.js';
 import { STRINGS } from './strings.js';
@@ -24,7 +25,8 @@ const sim = {
   preset: 'free',
   params: Object.fromEntries(PRESET_IDS.map((id) => [id, defaults(id)])),
   motion: null,
-  show: { lines: true, count: 24, fronts: false, grid: true, follow: false },
+  show: { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, follow: false },
+  mapWorks: false,           // whether this browser can draw the coloured map at all
   paused: false,
   rate: RATE,
   t: 0,
@@ -34,6 +36,8 @@ const sim = {
 const canvas = document.getElementById('draw');
 const panel = document.getElementById('panel');
 const painter = new Painter(canvas);
+const map = new FieldMap(document.getElementById('map'));
+sim.mapWorks = map.ok;
 
 // ------------------------------------------------------------- the address
 
@@ -48,6 +52,10 @@ function readAddress() {
   sim.show.follow = !!PRESETS[sim.preset].follow;
   const flag = (name, into) => { if (q.has(name)) sim.show[into] = q.get(name) !== '0'; };
   flag('lines', 'lines'); flag('fronts', 'fronts'); flag('grid', 'grid'); flag('follow', 'follow');
+  flag('arrows', 'arrows');
+  if (MAP_MODES.includes(q.get('map'))) sim.show.map = q.get('map');
+  const gain = Number(q.get('gain'));
+  if (q.has('gain') && gain >= -1 && gain <= 1) sim.show.gain = gain;
   const count = Number(q.get('count'));
   if (count >= 4 && count <= 64) sim.show.count = 2 * Math.round(count / 2);
   if (q.get('sign') === '-1') sim.sign = -1;
@@ -70,6 +78,9 @@ function writeAddress() {
     if (sim.sign < 0) q.set('sign', '-1');
     if (!sim.show.lines) q.set('lines', '0');
     if (sim.show.count !== 24) q.set('count', String(sim.show.count));
+    if (sim.show.map !== 'rad') q.set('map', sim.show.map);
+    if (sim.show.gain !== 0) q.set('gain', String(sim.show.gain));
+    if (sim.show.arrows) q.set('arrows', '1');
     if (sim.show.fronts) q.set('fronts', '1');
     if (!sim.show.grid) q.set('grid', '0');
     if (sim.show.follow !== !!PRESETS[sim.preset].follow) q.set('follow', sim.show.follow ? '1' : '0');
@@ -124,6 +135,7 @@ function frame(now) {
     for (let i = 0; i < steps; i++) stepOnce();
   }
   camera();
+  map.draw(sim);
   painter.draw(sim);
   const o = hist.slotOf(hist.n - 1) * 6;
   controls.speed(Math.hypot(hist.buf[o + VX], hist.buf[o + VY]));
@@ -143,6 +155,7 @@ function layout() {
     else view.offY = -(view.h - r.top) / 2 + 24;
   }
   painter.resize(view);
+  map.resize(view);
 }
 window.addEventListener('resize', layout);
 
@@ -224,4 +237,4 @@ start();
 requestAnimationFrame((now) => { last = now; frame(now); });
 
 // For tools/shot.mjs and for a curious console.
-window.emrad = { sim, act, painter, STEP };
+window.emrad = { sim, act, painter, map, STEP, selftest: () => map.selftest(sim) };
