@@ -118,6 +118,7 @@ for (const [query, waves] of [
   ['preset=uniform&beta=0.9&water=1&rate=4&follow=0', null],   // the camera cuts ahead, and the pond with it
   ['preset=atom&water=1&depth=2&view=full', null],             // a slow circle in a puddle: hardly a wave
   ['preset=circular&beta=0.9&water=1&follow=1&lang=ru&theme=dark', true],
+  ['preset=cherenkov&water=1&depth=30&pond=cpu', true],        // the pond kept in JavaScript, as where the card cannot
 ]) {
   const page = await open(`/emrad/?${query}&panel=0`);
   try {
@@ -126,7 +127,7 @@ for (const [query, waves] of [
       const { sim, pond } = window.emrad, o = sim.hist.slotOf(sim.hist.n - 1) * 6, v = sim.water.view;
       const box = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
       return { t: sim.t, stats: pond.stats(), map: box('map'), pond: box('pond'), window: [innerWidth, innerHeight],
-        finger: [v.sx(sim.hist.buf[o]), v.sy(sim.hist.buf[o + 1]), v.w, v.h], test: window.emrad.selftest() };
+        finger: [v.sx(sim.hist.buf[o]), v.sy(sim.hist.buf[o + 1]), v.w, v.h], test: window.emrad.selftest(), water: pond.selftest() };
     })()`);
     const area = (b) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
     const shared = area([Math.max(r.map[0], r.pond[0]), Math.max(r.map[1], r.pond[1]), Math.min(r.map[2], r.pond[2]), Math.min(r.map[3], r.pond[3])]);
@@ -136,9 +137,16 @@ for (const [query, waves] of [
     if (waves && !(r.stats.greatest > 0.03)) fail(`${query}: no waves on the pond (highest ${r.stats.greatest})`);
     if (!(r.finger[0] > -60 && r.finger[0] < r.finger[2] + 60 && r.finger[1] > -60 && r.finger[1] < r.finger[3] + 60)) fail(`${query}: the finger is out of its pane, at ${r.finger}`);
     if (!r.test.skipped && !(r.test.worst < TOLERANCE)) fail(`${query}: with the pond on, the field's shader differs from the reference by ${r.test.worst}`);
+    // The pond on the card against the pond in JavaScript, in depths of the dimple.
+    if (!r.water.skipped && !(r.water.worst < 1e-3)) fail(`${query}: the card's pond differs from JavaScript's by ${r.water.worst} at ${r.water.worstAt}`);
+    if (query.includes('pond=cpu') && r.stats.engine !== 'cpu') fail(`${query}: the pond was to be kept in JavaScript and is not`);
     if (!(r.t > 0.2)) fail(`${query}: the clock is not running (t = ${r.t})`);
     for (const e of page.errors) fail(`${query}: ${e}`);
-    console.log(`${query.padEnd(64)} pond ${r.stats.cells.join('×')}, lowest ${r.stats.least.toFixed(2)}, highest ${r.stats.greatest.toFixed(3)}`);
+    // Where the pond is kept is the page's own choice: on the card if the card is quick
+    // enough, which a software renderer is not.  The two are compared here either way.
+    const kept = r.stats.engine === 'gpu' ? 'on the card' : 'in JavaScript';
+    const versus = r.water.skipped ? `not compared: ${r.water.skipped}` : `card vs reference ${r.water.worst.toExponential(1)}`;
+    console.log(`${query.padEnd(64)} pond ${r.stats.cells.join('×')} ${kept}, ${versus}`);
   } finally {
     await page.close();
   }

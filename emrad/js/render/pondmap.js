@@ -1,24 +1,53 @@
 // The pond on the page: a finger on water, following the path of the charge.  The water
 // itself is physics/water.js; this keeps a pond of the right size under the pane it is
 // shown in, feeds it the finger's path, and paints its surface.
+//
+// The pond is kept on the graphics card where the card is quick enough at it (pondgl.js),
+// which allows eight times the cells; otherwise, or when asked (?pond=cpu), in
+// JavaScript, and only painted by the card.  Either way it is the same pond with the same
+// methods, and selftest() holds the card's against JavaScript's.
 
 import { Pond, waterSeconds, slowestWave } from '../physics/water.js';
+import { PondGL, Surface, pondPrograms, pondSpeed, showSurface } from './pondgl.js';
 import { PALETTE } from './palette.js';
 
-const CELLS = 1 << 15;        // how many cells the pond may have when JavaScript does the work
+const IN_JAVASCRIPT = 1 << 15;      // how many cells the pond may have there; on the card, up to eight times as many
+const FEWEST = 1 << 13;
+const PASSES = 60;            // about what a frame asks of the card for the pond, in runs of a program
+const AFFORD = 6;             // and the milliseconds they may take
 const SPAN = 16;              // how much of the past, in the simulator's time, a new pond is given
 const COARSE = 4;             // samples of the history to one step of the pond while it is given that past
 const EVERY = 4;              // steps of the pond to one pass of the sponge
+const SELDOM = 16;            // the same while the past is replayed: there is no one to see a reflection
 
 /** Squeezes any size into 0..1: straight at first, then ever slower (as in shaders.js). */
 const tone = (x) => x / (1 + x);
 
 export class PondMap {
-  constructor(canvas) {
+  constructor(canvas, wanted = 'gpu') {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.small = document.createElement('canvas');     // the pond's own cells, one pixel each
+    this.engine = 'cpu';          // who keeps the pond: 'gpu' or 'cpu'
+    this.cells = IN_JAVASCRIPT;
+    this.gl = null; this.programs = null; this.surface = null;
     this.pond = null;
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+    const programs = pondPrograms(gl);
+    this.wanted = wanted;
+    this.chosen = false;
+    if (programs) {
+      this.gl = gl; this.programs = programs;
+      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.pond = null; this.surface = null; this.key = ''; this.programs = null; });
+      canvas.addEventListener('webglcontextrestored', () => { this.programs = pondPrograms(gl); });
+    } else {
+      if (gl) {
+        // A canvas that has given a WebGL context will not give another kind: a fresh one in its place.
+        this.canvas = canvas.cloneNode(false);
+        canvas.replaceWith(this.canvas);
+      }
+      this.ctx = this.canvas.getContext('2d');
+    }
+    this.slow = 0;
+    this.small = document.createElement('canvas');     // the pond's own cells, one pixel each, where no card paints them
     this.key = '';
     this.tau = 1;             // seconds of the water's time to one unit of the simulator's
     this.slowest = 0;         // the slowest wave on this water, cm/s
@@ -27,15 +56,35 @@ export class PondMap {
   }
 
   /**
+   * Settles, the first time a pond is wanted, who is to keep it.  The card does if it can
+   * and is quick enough: it is tried on grids of the sizes a pond may have, and given the
+   * largest it gets through, some sixty times, in the time a frame can spare for it.
+   * (A card that is not a card, the software renderer of a browser without one, is some
+   * forty times slower at this than JavaScript.)
+   */
+  choose() {
+    this.chosen = true;
+    const { gl, programs } = this;
+    if (this.wanted === 'cpu' || !programs || !programs.keeps) return;
+    const quick = (nx, ny) => PASSES * (this.speed = pondSpeed(gl, programs, nx, ny)) <= AFFORD;
+    if (quick(256, 256)) this.cells = quick(512, 256) ? (quick(512, 512) ? 1 << 18 : 1 << 17) : 1 << 16;
+    else if (quick(256, 128)) this.cells = 1 << 15;
+    else return;
+    this.engine = 'gpu';
+  }
+
+  /**
    * Makes the pond the pane and the water call for, if it is not that already: a box
    * twice the pane each way, in as many cells as may be had.  True if a new one was made.
    */
   fit(sim) {
+    if (this.gl && !this.programs) return false;                      // the card has lost everything for the moment
+    if (!this.chosen) this.choose();
     const { view, square, depth } = sim.water;
     const W = (view.w / view.scale) * square, H = (view.h / view.scale) * square;        // the pane, cm
     let best = null;
     for (let nx = 64; nx <= 1024; nx *= 2) for (let ny = 64; ny <= 1024; ny *= 2) {
-      if (nx * ny > CELLS) continue;
+      if (nx * ny > this.cells) continue;
       const dx = Math.max((2 * W) / nx, (2 * H) / ny);
       if (!best || dx < best.dx) best = { nx, ny, dx };
     }
@@ -46,10 +95,19 @@ export class PondMap {
     this.slowest = slowestWave(depth).c;
     this.tau = waterSeconds(square, depth, sim.n);
     this.dt = sim.hist.h * this.tau;
-    this.pond = new Pond(nx, ny, dx, { depth, patch: Math.max(0.2 * square, 2.2 * dx), speed: 1.6 * this.slowest });
+    this.options = { depth, patch: Math.max(0.2 * square, 2.2 * dx), speed: 1.6 * this.slowest };
+    if (this.pond && this.pond.dispose) this.pond.dispose();
+    if (this.surface) { this.surface.dispose(); this.surface = null; }
     this.heights = new Float64Array(nx * ny);
-    this.small.width = nx; this.small.height = ny;
-    this.image = this.small.getContext('2d').createImageData(nx, ny);
+    if (this.engine === 'gpu') this.pond = new PondGL(this.gl, this.programs, nx, ny, dx, this.options);
+    else {
+      this.pond = new Pond(nx, ny, dx, this.options);
+      if (this.gl) this.surface = new Surface(this.gl, nx, ny);
+      else {
+        this.small.width = nx; this.small.height = ny;
+        this.image = this.small.getContext('2d').createImageData(nx, ny);
+      }
+    }
     return true;
   }
 
@@ -105,7 +163,7 @@ export class PondMap {
     for (let done = 1; j + COARSE <= newest; j += COARSE, done++) {
       const q = this.place(sim, j + COARSE);
       pond.step(p[0], p[1], q[0], q[1]);
-      if (done % EVERY === 0) pond.absorb(EVERY * COARSE * this.dt);
+      if (done % SELDOM === 0) pond.absorb(SELDOM * COARSE * this.dt);
       p = q;
       // A leap in the path (a motion begun again within this past): the water of before is no use.
       if (this.aim(sim, p[0], p[1])) { this.aim(sim, p[0], p[1], true); pond.reset(p[0], p[1]); }
@@ -143,16 +201,74 @@ export class PondMap {
       if (v > greatest) greatest = v;
       if (Math.abs(v) > 0.01) stirred++;
     }
-    return { least, greatest, stirred: stirred / h.length, finite, cells: [this.pond.nx, this.pond.ny] };
+    return { least, greatest, stirred: stirred / h.length, finite, cells: [this.pond.nx, this.pond.ny], engine: this.engine, speed: this.speed };
+  }
+
+  /**
+   * Told how long the last frame took, in milliseconds: when frames are slow for a
+   * while, the next pond made has half the cells.  (It is not made finer again: a new
+   * pond is a new beginning for the water, and one is enough.)
+   */
+  tune(ms) {
+    if (ms > 30) this.slow += ms > 80 ? 5 : ms > 45 ? 2 : 1; else if (ms < 22) this.slow = 0;
+    if (this.slow > 40 && this.cells > FEWEST) { this.cells >>= 1; this.slow = 0; }
+  }
+
+  /**
+   * Runs one short script through a pond on the card and through one in JavaScript, of
+   * the size and the water now in use, and compares the two surfaces: the greatest
+   * difference, as a fraction of the dimple's depth.  The script has a finger in steady
+   * motion that then turns, the sponge three times, and a move of the box.
+   */
+  selftest() {
+    if (!this.programs || !this.programs.keeps) return { skipped: 'this browser\'s card cannot keep a pond' };
+    if (!this.pond) return { skipped: 'no pond' };
+    const { nx, ny, dx } = this.pond, dt = this.dt;
+    const ponds = [new PondGL(this.gl, this.programs, nx, ny, dx, this.options), new Pond(nx, ny, dx, this.options)];
+    const surfaces = ponds.map((p) => {
+      const x = 0.5 * nx * dx, y = 0.5 * ny * dx, v = 0.6 * this.slowest;
+      p.setStep(dt);
+      p.steady(x, y, v, 0);
+      let px = x, py = y;
+      for (let i = 1; i <= 24; i++) {
+        const a = 0.08 * i, qx = px + v * dt * Math.cos(a), qy = py + v * dt * Math.sin(a);
+        p.step(px, py, qx, qy);
+        px = qx; py = qy;
+        if (i % 8 === 0) p.absorb(8 * dt);
+        if (i === 12) p.shift(3, -2);
+      }
+      return p.heights();
+    });
+    ponds[0].dispose();
+    let worst = 0, worstAt = 0, points = 0;
+    const every = Math.max(1, Math.floor((nx * ny) / 2500));
+    for (let m = 0; m < nx * ny; m += every) {
+      const d = Math.abs(surfaces[0][m] - surfaces[1][m]);
+      points++;
+      if (!(d <= worst)) { worst = d; worstAt = m; }
+    }
+    return { worst, worstAt: [worstAt % nx, Math.floor(worstAt / nx)], points, cells: [nx, ny] };
   }
 
   /** Paints the surface: crests one colour, troughs the other, and light from the upper left. */
   draw(sim) {
-    const { view, square } = sim.water, { pond, ctx, canvas } = this, { nx, ny, dx } = pond;
+    const { view, square } = sim.water, { pond, canvas } = this, { nx, ny, dx } = pond;
     const w = Math.max(1, Math.round(view.w)), h = Math.max(1, Math.round(view.h));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const c = PALETTE[sim.theme], light = c.light === 1, back = c.back, up = c.crest, down = c.trough;
-    const gain = 4 * Math.pow(10, sim.show.gain);
+    const c = PALETTE[sim.theme], back = c.back, up = c.crest, down = c.trough;
+    const gain = 8 * Math.pow(10, sim.show.gain);        // waves are a few hundredths of the dimple: they are what is to be seen
+    if (this.gl) {
+      const origin = [view.sx(pond.ox / square), view.h - view.sy(pond.oy / square)], cell = (dx / square) * view.scale;
+      const look = { gain, slope: square / dx, back, crest: up, trough: down, light: c.light, relief: c.relief };
+      if (this.engine === 'gpu') pond.show(w, h, origin, cell, look);
+      else {
+        this.surface.send(pond.heights(this.heights));
+        showSurface(this.gl, this.programs.show, this.surface.texture, nx, ny, w, h, origin, cell, look);
+      }
+      return;
+    }
+    // No WebGL 2 at all: the cells are painted here, one pixel each, and the canvas stretches them.
+    const ctx = this.ctx, light = c.light === 1;
     const hts = pond.heights(this.heights), px = this.image.data;
     const slope = 0.5 * square / dx;              // heights per grid square
     for (let j = 0; j < ny; j++) {

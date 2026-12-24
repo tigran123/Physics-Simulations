@@ -40,6 +40,13 @@ In the shader, never differentiate a position:
 32-bit floats over a step of 1/64 turn rounding into a false acceleration (the comment on
 `between()` has the story).
 
+The pond beside the field is a third such pair: `render/pondshaders.js` is
+`physics/water.js` and `physics/fft.js` in GLSL, and `PondMap.selftest()` runs one script
+through both and compares the surfaces; the check runs it whichever of the two the page
+has chosen to keep its pond in. And in those shaders, never take a sine, a cosine or an
+exponential: they come from JavaScript in a small texture. A card's own sine may be good
+to three figures only (the software renderer's is), and the transform compounds it.
+
 `shot.mjs` exits 1 if the page logged an error. Its header lists what it can do (drag,
 click, keys, evaluate an expression). `out/` is not committed.
 

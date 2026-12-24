@@ -279,16 +279,8 @@ export class Pond {
     let mask = this.masks.get(dt);
     if (!mask) {
       mask = new Float64Array(nx * ny);
-      const ramp = (i, n) => {
-        const s = Math.max(0, (Math.abs(i / n - 0.5) * 2 - this.clear) / (1 - this.clear));
-        return s * s * (3 - 2 * s);
-      };
-      // The ramp's mean is a half, over a width of (1 − clear)/2 of the box.
-      const rate = (w) => (2 * this.swallow * this.speed) / (0.5 * (1 - this.clear) * w);
-      const gx = rate(nx * this.dx), gy = rate(ny * this.dx);
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        mask[j * nx + i] = Math.exp(-(gx * ramp(i, nx) + gy * ramp(j, ny)) * dt);
-      }
+      const mx = this.spongeLine(nx, dt), my = this.spongeLine(ny, dt);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) mask[j * nx + i] = mx[i] * my[j];
       this.masks.set(dt, mask);
     }
     // η and η′ are both real where they live, so the two go through one transform,
@@ -307,6 +299,20 @@ export class Pond {
   }
 
   /**
+   * What the sponge leaves, in a time dt, of the water in each of the n cells across
+   * the box one way; the two ways multiply.  The damping rises smoothly from nothing at
+   * `clear` to its most at the edge, with a mean of a half over a width of (1 − clear)/2
+   * of the box.
+   */
+  spongeLine(n, dt) {
+    const most = (2 * this.swallow * this.speed) / (0.5 * (1 - this.clear) * n * this.dx);
+    return Float64Array.from({ length: n }, (_, i) => {
+      const s = Math.max(0, (Math.abs(i / n - 0.5) * 2 - this.clear) / (1 - this.clear));
+      return Math.exp(-most * s * s * (3 - 2 * s) * dt);
+    });
+  }
+
+  /**
    * Moves the box by whole cells, (mx, my) of them, keeping the water where it is: what
    * was at one edge is now at the other, which is the sponge's business.  Exact: a
    * shift is a factor of unit size on every component.
@@ -314,16 +320,25 @@ export class Pond {
   shift(mx, my) {
     const { nx, ny } = this;
     this.ox += mx * this.dx; this.oy += my * this.dx;
-    const cx = new Float64Array(nx), sx = new Float64Array(nx), cy = new Float64Array(ny), sy = new Float64Array(ny);
-    for (let i = 0; i < nx; i++) { const a = (2 * Math.PI * (((this.mx[i] * mx) % nx + nx) % nx)) / nx; cx[i] = Math.cos(a); sx[i] = Math.sin(a); }
-    for (let j = 0; j < ny; j++) { const a = (2 * Math.PI * (((this.my[j] * my) % ny + ny) % ny)) / ny; cy[j] = Math.cos(a); sy[j] = Math.sin(a); }
+    const tx = this.shiftLine(this.mx, mx), ty = this.shiftLine(this.my, my);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const m = j * nx + i, pr = cx[i] * cy[j] - sx[i] * sy[j], pi = cx[i] * sy[j] + sx[i] * cy[j];
+      const m = j * nx + i;
+      const pr = tx[2 * i] * ty[2 * j] - tx[2 * i + 1] * ty[2 * j + 1], pi = tx[2 * i] * ty[2 * j + 1] + tx[2 * i + 1] * ty[2 * j];
       let a = this.hr[m], b = this.hi[m];
       this.hr[m] = a * pr - b * pi; this.hi[m] = a * pi + b * pr;
       a = this.vr[m]; b = this.vi[m];
       this.vr[m] = a * pr - b * pi; this.vi[m] = a * pi + b * pr;
     }
+  }
+
+  /** The turn a shift by `by` cells gives each of the wavenumbers `waves`: a whole number of n-ths of a circle. */
+  shiftLine(waves, by) {
+    const n = waves.length, out = new Float64Array(2 * n);
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * ((((waves[i] * by) % n) + n) % n)) / n;
+      out[2 * i] = Math.cos(a); out[2 * i + 1] = Math.sin(a);
+    }
+    return out;
   }
 
   /** The surface's height in every cell, row after row from the bottom, in units of the dimple's depth. */

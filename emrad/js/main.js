@@ -74,7 +74,7 @@ const topbar = document.querySelector('.topbar');
 const painter = new Painter(canvas);
 const map = new FieldMap(document.getElementById('map'));
 sim.mapWorks = map.ok;
-const pond = new PondMap(document.getElementById('pond'));
+const pond = new PondMap(document.getElementById('pond'), new URLSearchParams(location.search).get('pond'));
 const probe = new Probe(document.getElementById('trace'));
 sim.probe = probe;
 
@@ -176,7 +176,7 @@ function writeAddress() {
     if (old.has('units')) q.set('units', sim.units);
     if (old.has('scale')) q.set('scale', String(sim.scale));
     if (sim.probeOn && sim.full) q.set('probe', `${probe.x.toFixed(2)},${probe.y.toFixed(2)}`);
-    for (const name of ['lang', 'theme', 'paused', 'panel', 'bare']) if (old.has(name)) q.set(name, old.get(name));
+    for (const name of ['lang', 'theme', 'paused', 'panel', 'bare', 'pond']) if (old.has(name)) q.set(name, old.get(name));
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 300);
 }
@@ -230,7 +230,7 @@ function exactness() {
  */
 function tendPond(afresh = false) {
   if (!sim.water.on || !sim.motion) return;
-  if (pond.fit(sim) || afresh) pond.restart(sim);
+  if ((pond.fit(sim) || afresh) && pond.pond) pond.restart(sim);
 }
 
 // ---------------------------------------------------------------- the motion
@@ -252,7 +252,7 @@ function stepOnce() {
   sim.t += STEP;
   sim.motion.step(hist, sim.t, sim.params[sim.preset]);
   sim.lines.append(sim.cm);
-  if (sim.water.on) pond.advance(sim);
+  if (sim.water.on && pond.pond) pond.advance(sim);
   if (sim.probeOn && sim.full) probe.sample(sim);
 }
 
@@ -304,10 +304,14 @@ function frame(now) {
   exactness();
   if (sim.exact !== wasExact) { wasExact = sim.exact; controls.refresh(); }
   map.tune(now - before);
+  if (sim.water.on) pond.tune(now - before);
   before = now;
   sigma();
   map.draw(sim);
-  if (sim.water.on) { pond.follow(sim); pond.draw(sim); }
+  if (sim.water.on) {
+    tendPond();              // a pond of another size may have been asked for, or the card may have lost this one
+    if (pond.pond) { pond.follow(sim); pond.draw(sim); }
+  }
   painter.draw(sim);
   const o = hist.slotOf(hist.n - 1) * 6;
   controls.speed(Math.hypot(hist.buf[o + VX], hist.buf[o + VY]));
