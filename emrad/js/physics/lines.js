@@ -51,6 +51,9 @@ export class FieldLines {
     this.hist = hist;
     this.W = 0;                                     // the angle at the newest sample
     this.rot = new Float64Array(hist.cap * 2);      // cos W, sin W for each slot
+    this.w = new Float64Array(hist.cap);            // and W itself, for the moments between,
+    this.wd = new Float64Array(hist.cap);           // with its rate of change there
+    this.rate = 0;
     this.fastSerial = -1;   // serial number of the newest sample no line can pass
     this.sm = new Float64Array(6);
   }
@@ -64,8 +67,11 @@ export class FieldLines {
     this.fastSerial = -1;
     this.W = 0;
     if (hist.n === 0) return;
-    const o = hist.head * 6;
-    if (Math.hypot(hist.buf[o + VX], hist.buf[o + VY]) >= LIMIT * cm) this.fastSerial = hist.first;
+    const b = hist.buf, o = hist.head * 6;
+    const bx = b[o + VX] / cm, by = b[o + VY] / cm, b2 = bx * bx + by * by;
+    this.rate = 0;
+    if (b2 >= LIMIT * LIMIT) this.fastSerial = hist.first;
+    else this.rate = -rate(bx, by, b[o + AX] / cm, b[o + AY] / cm, b2);
     this.store(hist.head);
     for (let j = 1; j < hist.n; j++) this.advance(j, cm);
   }
@@ -86,23 +92,29 @@ export class FieldLines {
     const b1x = b[o1 + VX] / cm, b1y = b[o1 + VY] / cm;
     const s0 = b0x * b0x + b0y * b0y, sm = bmx * bmx + bmy * bmy, s1 = b1x * b1x + b1y * b1y;
     const lim = LIMIT * LIMIT;
+    this.rate = 0;
     if (s1 >= lim) {
       // The new sample is too fast: no line can pass it.
       this.fastSerial = hist.first + j;
-    } else if (s0 >= lim || sm >= lim) {
-      // The new sample is slow enough but the way to it was not.  Lines cannot be carried
-      // across; from here on they are good again, with W started wherever it stands.
-      this.fastSerial = Math.max(this.fastSerial, hist.first + j - 1);
     } else {
-      const r0 = rate(b0x, b0y, b[o0 + AX] / cm, b[o0 + AY] / cm, s0);
-      const rm = rate(bmx, bmy, m[AX] / cm, m[AY] / cm, sm);
       const r1 = rate(b1x, b1y, b[o1 + AX] / cm, b[o1 + AY] / cm, s1);
-      this.W = (this.W - (h / 6) * (r0 + 4 * rm + r1)) % TWO_PI;
+      this.rate = -r1;
+      if (s0 >= lim || sm >= lim) {
+        // The new sample is slow enough but the way to it was not.  Lines cannot be
+        // carried across; from here on they are good again, with W wherever it stands.
+        this.fastSerial = Math.max(this.fastSerial, hist.first + j - 1);
+      } else {
+        const r0 = rate(b0x, b0y, b[o0 + AX] / cm, b[o0 + AY] / cm, s0);
+        const rm = rate(bmx, bmy, m[AX] / cm, m[AY] / cm, sm);
+        this.W = (this.W - (h / 6) * (r0 + 4 * rm + r1)) % TWO_PI;
+      }
     }
     this.store(hist.slotOf(j));
   }
 
   store(slot) {
+    this.w[slot] = this.W;
+    this.wd[slot] = this.rate;
     this.rot[slot * 2] = Math.cos(this.W);
     this.rot[slot * 2 + 1] = Math.sin(this.W);
   }
@@ -128,17 +140,7 @@ export class FieldLines {
   direction(cx, cy, j, cm, out) {
     const hist = this.hist, slot = hist.slotOf(j), o = slot * 6;
     const cw = this.rot[slot * 2], sw = this.rot[slot * 2 + 1];
-    // n̂′: the fan direction turned by W
-    const nx = cx * cw - cy * sw, ny = cx * sw + cy * cw;
-    const bx = hist.buf[o + VX] / cm, by = hist.buf[o + VY] / cm;
-    const b2 = bx * bx + by * by;
-    const ig = Math.sqrt(Math.max(0, 1 - b2));        // 1/γ
-    const bn = bx * nx + by * ny;
-    const f = 1 + bn / (1 + ig);                       // 1 + γ/(γ+1) β·n̂′
-    const d = 1 / (1 + bn);
-    out[0] = (nx * ig + bx * f) * d;
-    out[1] = (ny * ig + by * f) * d;
-    return out;
+    return aberrate(cx * cw - cy * sw, cx * sw + cy * cw, hist.buf[o + VX] / cm, hist.buf[o + VY] / cm, out);
   }
 
   /** The point of that line that left the charge at sample j, as seen at time t: into out[0..1]. */
@@ -150,4 +152,48 @@ export class FieldLines {
     out[1] = hist.buf[o + 1] + reach * out[1];
     return out;
   }
+
+  /**
+   * The same for any moment tp, between samples or before the oldest.  Where a line runs
+   * across the line of sight, which is where the radiation is, the points of neighbouring
+   * samples lie far apart on it, and a smooth curve needs the ones between.
+   */
+  pointAt(cx, cy, tp, t, cm, out) {
+    const hist = this.hist, s = hist.sample(tp, this.sm);
+    const f = (tp - hist.tFirst) / hist.h;
+    let W;
+    if (f <= 0) W = this.w[hist.head];
+    else if (f >= hist.n - 1) W = this.w[hist.slotOf(hist.n - 1)];
+    else {
+      // The cubic through W and its rate at the two samples: a straight run between them
+      // would put the points in the right places but leave corners in the line, and at a
+      // distance a corner in direction is a visible one.
+      const j = Math.floor(f), u = f - j, h = hist.h;
+      const a = hist.slotOf(j), b = hist.slotOf(j + 1);
+      let dw = this.w[b] - this.w[a];                   // W is kept within a turn: unwrap
+      if (dw > Math.PI) dw -= TWO_PI; else if (dw < -Math.PI) dw += TWO_PI;
+      const d0 = this.wd[a] * h, d1 = this.wd[b] * h;
+      W = this.w[a] + u * (d0 + u * ((3 * dw - 2 * d0 - d1) + u * (d0 + d1 - 2 * dw)));
+    }
+    const cw = Math.cos(W), sw = Math.sin(W);
+    aberrate(cx * cw - cy * sw, cx * sw + cy * cw, s[VX] / cm, s[VY] / cm, out);
+    const reach = cm * (t - tp);
+    out[0] = s[0] + reach * out[0];
+    out[1] = s[1] + reach * out[1];
+    return out;
+  }
+}
+
+/**
+ * The direction (nx, ny) of the charge's rest frame as the lab sees it when the charge
+ * moves at β = (bx, by):   n̂ = [ n̂′/γ + β (1 + γ/(γ+1) β·n̂′) ] / (1 + β·n̂′).
+ */
+function aberrate(nx, ny, bx, by, out) {
+  const ig = Math.sqrt(Math.max(0, 1 - bx * bx - by * by));     // 1/γ
+  const bn = bx * nx + by * ny;
+  const f = 1 + bn / (1 + ig);                                   // 1 + γ/(γ+1) β·n̂′
+  const d = 1 / (1 + bn);
+  out[0] = (nx * ig + bx * f) * d;
+  out[1] = (ny * ig + by * f) * d;
+  return out;
 }

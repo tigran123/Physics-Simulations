@@ -1,0 +1,244 @@
+// What is drawn over the plane with the 2D canvas: the grid, the wavefronts, the field
+// lines with their arrowheads, the charge.
+
+import { FieldLines } from '../physics/lines.js';
+import { VX, VY } from '../physics/trajectory.js';
+
+const COLOR = {
+  line: 'rgba(255, 207, 92, 0.9)',
+  arrow: 'rgba(255, 221, 140, 1)',
+  front: 'rgba(120, 205, 255, 0.34)',
+  grid: 'rgba(255, 255, 255, 0.045)',
+  gridMajor: 'rgba(255, 255, 255, 0.10)',
+  plus: '#ff5a4e',
+  minus: '#4da3ff',
+  pull: 'rgba(255, 255, 255, 0.35)',
+};
+
+const ARROW_FIRST = 1.5, ARROW_EVERY = 2.5;   // how far along a line the arrowheads sit, in units
+const FRONT_EVERY = 1;                        // a wavefront is sent out every so often, in time units
+const SEGMENT = 6;                            // no piece of a drawn line is much longer than this, in pixels
+const ARROW_APART = 55;                       // nor two arrowheads on a line nearer than this
+
+export class Painter {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.fan = FieldLines.fan(24);
+    this.p = [0, 0]; this.q = [0, 0];
+    this.s = new Float64Array(6);
+  }
+
+  resize(view) {
+    this.canvas.width = Math.round(view.w * view.dpr);
+    this.canvas.height = Math.round(view.h * view.dpr);
+  }
+
+  draw(sim) {
+    const { view } = sim, ctx = this.ctx;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
+    if (sim.show.grid) this.grid(view);
+    if (sim.show.fronts) this.fronts(sim);
+    if (sim.show.lines && sim.lines.valid) this.lines(sim);
+    if (sim.pull) this.pull(sim);
+    this.charge(sim);
+  }
+
+  /** The lab's own grid, a line every unit: with the camera on the charge it is what shows the motion. */
+  grid(view) {
+    const ctx = this.ctx;
+    for (const major of [false, true]) {
+      ctx.beginPath();
+      for (let x = Math.ceil(view.left); x <= view.right; x++) {
+        if ((x % 5 === 0) !== major) continue;
+        const sx = Math.round(view.sx(x)) + 0.5;
+        ctx.moveTo(sx, 0); ctx.lineTo(sx, view.h);
+      }
+      for (let y = Math.ceil(view.bottom); y <= view.top; y++) {
+        if ((y % 5 === 0) !== major) continue;
+        const sy = Math.round(view.sy(y)) + 0.5;
+        ctx.moveTo(0, sy); ctx.lineTo(view.w, sy);
+      }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = major ? COLOR.gridMajor : COLOR.grid;
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Circles spreading at light speed from where the charge was at regular moments: what
+   * "the field here was sent from there, then" looks like.  Crowded ahead of a moving
+   * charge, spread out behind it; and overtaken by a charge faster than light in the medium.
+   */
+  fronts(sim) {
+    const { hist, view, cm } = sim, ctx = this.ctx, s = this.s;
+    const t = hist.tLast;
+    const half = view.diag / 2;
+    const midX = view.wx(view.w / 2), midY = view.wy(view.h / 2);
+    ctx.beginPath();
+    const newest = Math.floor(t / FRONT_EVERY);
+    for (let m = newest; m > newest - 96; m--) {
+      const te = m * FRONT_EVERY;
+      hist.sample(te, s);
+      const r = cm * (t - te);
+      const d = Math.hypot(s[0] - midX, s[1] - midY);
+      if (d - r > half || r - d > half) continue;       // wholly off the screen, or wholly round it
+      const sx = view.sx(s[0]), sy = view.sy(s[1]), sr = r * view.scale;
+      ctx.moveTo(sx + sr, sy);
+      ctx.arc(sx, sy, sr, 0, 2 * Math.PI);
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = COLOR.front;
+    ctx.stroke();
+  }
+
+  lines(sim) {
+    const { hist, lines, view, cm } = sim, ctx = this.ctx;
+    const n = hist.n;
+    if (n < 2) return;
+    if (this.fan.length !== 2 * sim.show.count) this.fan = FieldLines.fan(sim.show.count);
+    const fan = this.fan, N = sim.show.count;
+    const t = hist.tLast, p = this.p, q = this.q;
+    const W = view.w, H = view.h, M = 30;
+    // Near the charge every sample is a vertex; farther out, every few, about 2 px apart.
+    const stride = Math.max(1, Math.round(2 / (cm * hist.h * view.scale)));
+    const far = 3 * view.diag;
+    const o0 = hist.head * 6;
+    const b0x = hist.buf[o0 + VX] / cm, b0y = hist.buf[o0 + VY] / cm;
+
+    ctx.beginPath();
+    for (let k = 0; k < N; k++) {
+      const cx = fan[2 * k], cy = fan[2 * k + 1];
+      let prev = 0, prevJ = -1, px = 0, py = 0;
+      for (let j = n - 1; ; ) {
+        lines.point(cx, cy, j, t, cm, p);
+        const sx = view.sx(p[0]), sy = view.sy(p[1]);
+        const code = (sx < -M ? 1 : 0) | (sx > W + M ? 2 : 0) | (sy < -M ? 4 : 0) | (sy > H + M ? 8 : 0);
+        if (prevJ < 0 || (code & prev)) ctx.moveTo(sx, sy);
+        else {
+          // Where the line runs across the line of sight, two samples' points are far
+          // apart on it: fill in between, a vertex every few pixels.
+          const gap = Math.hypot(sx - px, sy - py);
+          if (gap > SEGMENT) {
+            const parts = Math.min(40, Math.ceil(gap / (0.7 * SEGMENT)));
+            const ta = hist.timeOf(prevJ), tb = hist.timeOf(j);
+            for (let m = 1; m < parts; m++) {
+              lines.pointAt(cx, cy, ta + ((tb - ta) * m) / parts, t, cm, q);
+              ctx.lineTo(view.sx(q[0]), view.sy(q[1]));
+            }
+          }
+          ctx.lineTo(sx, sy);
+        }
+        prev = code; prevJ = j; px = sx; py = sy;
+        if (j === 0) break;
+        j = Math.max(0, j - (n - 1 - j < 96 ? 1 : stride));
+      }
+      // Beyond the oldest sample the motion was uniform, and the line runs straight on
+      // along n̂ − β.  (p still holds the oldest point.)
+      if (prev === 0) {
+        lines.direction(cx, cy, 0, cm, q);
+        const dx = q[0] - b0x, dy = q[1] - b0y, d = Math.hypot(dx, dy);
+        if (d > 1e-9) ctx.lineTo(view.sx(p[0] + far * dx / d), view.sy(p[1] + far * dy / d));
+      }
+    }
+    ctx.lineWidth = 1.3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = COLOR.line;
+    ctx.stroke();
+
+    this.arrows(sim, fan, N, b0x, b0y);
+  }
+
+  /**
+   * Arrowheads along the lines, pointing the way the field does: away from a positive
+   * charge.  Each sits on the point that left the charge a fixed time ago, so on a charge
+   * at rest they stand still, and a kink passes through them.
+   */
+  arrows(sim, fan, N, b0x, b0y) {
+    const { hist, lines, view, cm } = sim, ctx = this.ctx;
+    const n = hist.n, t = hist.tLast, p = this.p, q = this.q;
+    const W = view.w, H = view.h;
+    const size = 6.5 * sim.sign;
+    const span = (n - 1) * hist.h * cm;              // how far the oldest sample's points have got
+    const reachMax = view.diag * 1.5;
+    ctx.beginPath();
+    for (let k = 0; k < N; k++) {
+      const cx = fan[2 * k], cy = fan[2 * k + 1];
+      let lastX = -1e9, lastY = -1e9;
+      for (let reach = ARROW_FIRST; reach < reachMax; reach += ARROW_EVERY) {
+        let x, y, tx, ty;
+        const back = Math.round(reach / (cm * hist.h));
+        const j = n - 1 - back;
+        if (j >= 1) {
+          lines.point(cx, cy, j + 1, t, cm, q);
+          const ax = q[0], ay = q[1];
+          lines.point(cx, cy, j - 1, t, cm, q);
+          tx = q[0] - ax; ty = q[1] - ay;
+          lines.point(cx, cy, j, t, cm, p);
+          x = p[0]; y = p[1];
+        } else {
+          // on the straight run beyond the oldest sample
+          lines.direction(cx, cy, 0, cm, q);
+          tx = q[0] - b0x; ty = q[1] - b0y;
+          lines.point(cx, cy, 0, t, cm, p);
+          x = p[0] + (reach - span) * tx; y = p[1] + (reach - span) * ty;
+        }
+        const sx = view.sx(x), sy = view.sy(y);
+        if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue;
+        // Ahead of a fast charge the points sent at even intervals crowd together.
+        if (Math.hypot(sx - lastX, sy - lastY) < ARROW_APART) continue;
+        const d = Math.hypot(tx, ty);
+        if (d < 1e-12) continue;
+        lastX = sx; lastY = sy;
+        const ux = (tx / d) * size, uy = (-ty / d) * size;     // screen y is down
+        ctx.moveTo(sx + ux, sy + uy);
+        ctx.lineTo(sx - 0.6 * ux - 0.55 * uy, sy - 0.6 * uy + 0.55 * ux);
+        ctx.lineTo(sx - 0.6 * ux + 0.55 * uy, sy - 0.6 * uy - 0.55 * ux);
+        ctx.closePath();
+      }
+    }
+    ctx.fillStyle = COLOR.arrow;
+    ctx.fill();
+  }
+
+  /** While the charge is being dragged: a thread to where it is being pulled. */
+  pull(sim) {
+    const { view, hist } = sim, ctx = this.ctx;
+    const o = hist.slotOf(hist.n - 1) * 6;
+    const x0 = view.sx(hist.buf[o]), y0 = view.sy(hist.buf[o + 1]);
+    const x1 = view.sx(sim.pull.x), y1 = view.sy(sim.pull.y);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.moveTo(x1 + 7, y1); ctx.arc(x1, y1, 7, 0, 2 * Math.PI);
+    ctx.setLineDash([4, 5]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = COLOR.pull;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  charge(sim) {
+    const { view, hist } = sim, ctx = this.ctx;
+    if (hist.n === 0) return;
+    const o = hist.slotOf(hist.n - 1) * 6;
+    const x = view.sx(hist.buf[o]), y = view.sy(hist.buf[o + 1]);
+    const color = sim.sign > 0 ? COLOR.plus : COLOR.minus;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 34);
+    glow.addColorStop(0, color);
+    glow.addColorStop(0.3, color + '99');
+    glow.addColorStop(1, color + '00');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y, 34, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, 10, 0, 2 * Math.PI); ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y);
+    if (sim.sign > 0) { ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); }
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+}

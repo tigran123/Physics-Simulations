@@ -1,0 +1,110 @@
+// The controls: the panel at the side, the clock at the bottom.  They hold no state of
+// their own: they show what is in `sim` and tell `act` what was asked for.
+
+import { PRESETS, PRESET_IDS } from '../physics/presets.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class Controls {
+  /**
+   * act: { preset(id), param(name, value), sign(±1), show(name, bool), count(n), rate(r),
+   *        playPause(), step(), reset(), panel(open) }
+   */
+  constructor(sim, act) {
+    this.sim = sim;
+    this.act = act;
+    this.t = (key) => key;
+    this.lang = 'en';
+
+    this.presetButtons = PRESET_IDS.map((id) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.preset = id;
+      b.dataset.i18n = `preset.${id}`;
+      b.addEventListener('click', () => act.preset(id));
+      $('presets').append(b);
+      return b;
+    });
+
+    for (const b of $('sign').querySelectorAll('button')) {
+      b.addEventListener('click', () => act.sign(Number(b.dataset.sign)));
+    }
+    for (const name of ['lines', 'fronts', 'grid', 'follow']) {
+      $(`show-${name}`).addEventListener('change', (e) => act.show(name, e.target.checked));
+    }
+    $('show-count').addEventListener('input', (e) => act.count(Number(e.target.value)));
+    $('rate').addEventListener('input', (e) => act.rate(Number(e.target.value)));
+    $('play').addEventListener('click', () => act.playPause());
+    $('step').addEventListener('click', () => act.step());
+    $('reset').addEventListener('click', () => act.reset());
+    $('panel-toggle').addEventListener('click', () => act.panel($('panel').hidden));
+  }
+
+  /** A number the way the language writes it: 0.85 or 0,85. */
+  num(x, digits = 2) {
+    return x.toLocaleString(this.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
+  setLanguage(t, lang) {
+    this.t = t;
+    this.lang = lang;
+    this.buildParams();
+    this.refresh();
+  }
+
+  /** The sliders of the motion in force. */
+  buildParams() {
+    const { sim, t } = this;
+    const box = $('params');
+    box.replaceChildren();
+    for (const [name, def] of Object.entries(PRESETS[sim.preset].params)) {
+      const row = document.createElement('div');
+      row.className = 'slider';
+      const label = document.createElement('label');
+      const own = `param.${name}.${sim.preset}`;
+      label.textContent = t(own) === own ? t(`param.${name}`) : t(own);
+      label.htmlFor = `param-${name}`;
+      const out = document.createElement('output');
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.id = `param-${name}`;
+      input.min = def.min; input.max = def.max; input.step = def.step;
+      input.value = sim.params[sim.preset][name];
+      out.textContent = this.num(Number(input.value));
+      input.addEventListener('input', () => {
+        out.textContent = this.num(Number(input.value));
+        this.act.param(name, Number(input.value));
+      });
+      row.append(label, out, input);
+      box.append(row);
+    }
+  }
+
+  /** Makes everything on the page agree with `sim`. */
+  refresh() {
+    const { sim, t } = this;
+    for (const b of this.presetButtons) b.setAttribute('aria-pressed', String(b.dataset.preset === sim.preset));
+    $('hint').textContent = t(`hint.${sim.preset}`);
+    for (const b of $('sign').querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.sign) === sim.sign));
+    }
+    for (const name of ['lines', 'fronts', 'grid', 'follow']) $(`show-${name}`).checked = sim.show[name];
+    $('show-count').value = sim.show.count;
+    $('show-count-out').textContent = String(sim.show.count);
+    $('count-row').classList.toggle('off', !sim.show.lines);
+    $('rate').value = sim.rate;
+    $('rate-out').textContent = '×' + this.num(sim.rate / 3, 2);
+    document.body.classList.toggle('paused', sim.paused);
+    const play = $('play'), what = t(sim.paused ? 'time.play' : 'time.pause');
+    play.title = what;
+    play.setAttribute('aria-label', what);
+    document.body.classList.toggle('grab', sim.preset === 'free');
+    $('panel-toggle').setAttribute('aria-expanded', String(!$('panel').hidden));
+  }
+
+  /** The speed of the charge, as a fraction of c. */
+  speed(v) {
+    const text = this.t('readout.speed', { v: this.num(v, 3) });
+    if (text !== this.lastSpeed) { $('speed').textContent = text; this.lastSpeed = text; }
+  }
+}

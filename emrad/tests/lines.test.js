@@ -142,3 +142,29 @@ test('lines are declared invalid while the history holds a speed at or above the
   // On a straight path nothing turns the frame, surge or no surge.
   assert.equal(lines.W, 0);
 });
+
+test('between samples a line\'s points are still on a line of the field', () => {
+  const hist = fillHistory(new History(1024, STEP), lissajous, 5, 20);
+  const lines = new FieldLines(hist);
+  lines.seed(1);
+  const t = hist.tLast, fan = FieldLines.fan(10);
+  const a = [0, 0], b = [0, 0], p = [0, 0];
+  let worst = 0;
+  for (let k = 0; k < 10; k++) {
+    const cx = fan[2 * k], cy = fan[2 * k + 1];
+    // at a sample, the same point as the sample's own
+    lines.pointAt(cx, cy, hist.timeOf(400), t, 1, a);
+    lines.point(cx, cy, 400, t, 1, b);
+    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-12);
+    for (let tp = 6.003; tp < 19.5; tp += 0.0937) {
+      lines.pointAt(cx, cy, tp - 1e-4, t, 1, a);
+      lines.pointAt(cx, cy, tp + 1e-4, t, 1, b);
+      lines.pointAt(cx, cy, tp, t, 1, p);
+      fieldLW(hist, 1, p[0], p[1], t, out);
+      const ex = out[EVX] + out[ERX], ey = out[EVY] + out[ERY];
+      const tx = b[0] - a[0], ty = b[1] - a[1];
+      worst = Math.max(worst, Math.abs(tx * ey - ty * ex) / (Math.hypot(tx, ty) * Math.hypot(ex, ey)));
+    }
+  }
+  assert.ok(worst < 1e-4, `greatest |sin| of the angle between line and field: ${worst}`);
+});

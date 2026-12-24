@@ -2,15 +2,76 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Radiation of a Moving Charge</title>
+<meta name="description" content="The electric field of a moving point charge, computed exactly: drag the charge and watch it radiate.">
+<meta name="theme-color" content="#05070c">
 <link rel="icon" href="../shared/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../shared/site.css">
+<link rel="stylesheet" href="emrad.css">
+<script type="module" src="js/main.js"></script>
 </head>
-<body>
-<main class="home">
-  <h1>Radiation of a Moving Charge</h1>
-  <p class="tagline">Not here yet. <a href="../">Back to the list</a>.</p>
-</main>
+<body class="sim">
+
+<canvas id="map" aria-hidden="true"></canvas>
+<canvas id="draw" tabindex="0" data-i18n-aria="canvas.aria"></canvas>
+
+<header class="topbar">
+  <a class="round" href="../" data-i18n-title="nav.home" data-i18n-aria="nav.home">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+  </a>
+  <h1 data-i18n="title"></h1>
+  <div id="lang"></div>
+  <button class="round" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel"
+          data-i18n-title="nav.panel" data-i18n-aria="nav.panel">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+  </button>
+</header>
+
+<aside class="panel" id="panel">
+  <section>
+    <h2 data-i18n="section.motion"></h2>
+    <div class="presets" id="presets" role="group"></div>
+    <p class="hint" id="hint"></p>
+    <div id="params"></div>
+    <div class="row">
+      <span data-i18n="charge"></span>
+      <div class="segmented" id="sign" role="group">
+        <button type="button" data-sign="1" data-i18n-title="charge.plus" data-i18n-aria="charge.plus">+</button>
+        <button type="button" data-sign="-1" data-i18n-title="charge.minus" data-i18n-aria="charge.minus">−</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2 data-i18n="section.show"></h2>
+    <label class="check"><input type="checkbox" id="show-lines"><span data-i18n="show.lines"></span></label>
+    <div class="slider" id="count-row">
+      <label for="show-count" data-i18n="show.count"></label><output id="show-count-out"></output>
+      <input type="range" id="show-count" min="4" max="64" step="2">
+    </div>
+    <label class="check"><input type="checkbox" id="show-fronts"><span data-i18n="show.fronts"></span></label>
+    <label class="check"><input type="checkbox" id="show-grid"><span data-i18n="show.grid"></span></label>
+    <label class="check"><input type="checkbox" id="show-follow"><span data-i18n="show.follow"></span></label>
+  </section>
+</aside>
+
+<footer class="transport">
+  <button class="round" id="reset" type="button" data-i18n-title="time.reset" data-i18n-aria="time.reset">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a7.5 7.5 0 1 1-1.4 5.5M6 3.5V8h4.5"/></svg>
+  </button>
+  <button class="round big" id="play" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-pause"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-play"><path class="solid" d="M8 5.2v13.6L19 12z"/></svg>
+  </button>
+  <button class="round" id="step" type="button" data-i18n-title="time.step" data-i18n-aria="time.step">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M6 5.5v13L15.5 12z"/><path d="M18 5.5v13"/></svg>
+  </button>
+  <div class="slider rate">
+    <label for="rate" data-i18n="time.rate"></label><output id="rate-out"></output>
+    <input type="range" id="rate" min="0.25" max="8" step="0.25">
+  </div>
+  <output class="speed" id="speed"></output>
+</footer>
+
 </body>
 </html>
