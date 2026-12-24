@@ -5,7 +5,7 @@ import { pickLang, translator, applyStrings, langSwitch } from './shared/i18n.js
 import { STRINGS } from './strings.js';
 
 const SIMS = [
-  { id: 'emrad', href: 'emrad/' },
+  { id: 'emrad', href: 'emrad/', img: 'emrad/thumb.png' },
 ];
 
 const cards = document.getElementById('cards');

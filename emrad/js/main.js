@@ -55,6 +55,8 @@ function readAddress() {
   if (rate >= 0.25 && rate <= 8) sim.rate = rate;
   if (q.get('paused') === '1') sim.paused = true;
   if (q.get('panel') === '0') panel.hidden = true;
+  // ?bare=1: the picture alone, for a thumbnail or a frame in someone's page.
+  if (q.get('bare') === '1') { document.body.classList.add('bare'); panel.hidden = true; }
 }
 
 let addressTimer = 0;
@@ -72,7 +74,7 @@ function writeAddress() {
     if (!sim.show.grid) q.set('grid', '0');
     if (sim.show.follow !== !!PRESETS[sim.preset].follow) q.set('follow', sim.show.follow ? '1' : '0');
     if (sim.rate !== RATE) q.set('rate', String(sim.rate));
-    for (const keep of ['lang', 'paused', 'panel']) if (old.has(keep)) q.set(keep, old.get(keep));
+    for (const keep of ['lang', 'paused', 'panel', 'bare']) if (old.has(keep)) q.set(keep, old.get(keep));
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 300);
 }

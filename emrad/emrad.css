@@ -179,6 +179,8 @@ body.grabbing #draw { cursor: grabbing; }
 .transport .speed { font-family: var(--mono); font-size: 0.86rem; min-width: 6.2rem; color: var(--text); white-space: nowrap; }
 body:not(.paused) .icon-play, body.paused .icon-pause { display: none; }
 
+body.bare .topbar, body.bare .transport { display: none; }
+
 /* ------------------------------------------------------------ small screens */
 
 @media (max-width: 46rem) {
