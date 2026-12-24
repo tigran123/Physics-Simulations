@@ -110,6 +110,58 @@ for (const [query, exact] of CASES) {
   }
 }
 
+// The particle and the sign of the charge are one choice, said in two places: they must
+// agree whichever is used, and the particle must show in the numbers its mass is in.
+{
+  const state = `(() => {
+    const { sim } = window.emrad;
+    const row = (key) => document.querySelector('dt[data-i18n="readout.' + key + '"]').nextElementSibling.textContent;
+    const pressed = [...document.querySelectorAll('#particle button[aria-pressed="true"]')].map((b) => b.dataset.particle);
+    return { particle: sim.particle, sign: sim.sign, pressed: pressed.join(),
+      plusMinus: Number(document.querySelector('#sign button[aria-pressed="true"]').dataset.sign),
+      energy: row('energy'), momentum: row('momentum'), force: row('force'), threshold: row('threshold'), power: row('power'),
+      address: location.search };
+  })()`;
+  const page = await open('/emrad/?preset=circular&view=full&n=1.33');
+  const agree = (r, particle, sign, when) => {
+    if (r.particle !== particle || r.sign !== sign || r.pressed !== particle || r.plusMinus !== sign) {
+      fail(`particle: ${when}, it is ${r.particle} with sign ${r.sign}; the panel says ${r.pressed}, the switch ${r.plusMinus}`);
+    }
+  };
+  try {
+    await page.wait(600);
+    const proton = await page.eval(state);
+    agree(proton, 'proton', 1, 'at first');
+    await page.eval(`document.querySelector('#particle button[data-particle="electron"]').click()`);
+    const electron = await page.eval(state);
+    agree(electron, 'electron', -1, 'after choosing the electron');
+    for (const key of ['energy', 'momentum', 'force', 'threshold']) {
+      if (electron[key] === proton[key]) fail(`particle: the ${key} of an electron and of a proton read the same, ${proton[key]}`);
+    }
+    if (electron.power !== proton.power) fail(`particle: the radiated power depends on the particle (${proton.power}, ${electron.power})`);
+    await page.eval(`document.querySelector('#sign button[data-sign="1"]').click()`);
+    await page.wait(500);
+    const positron = await page.eval(state);
+    agree(positron, 'positron', 1, 'after turning the sign');
+    if (positron.energy !== electron.energy) fail('particle: a positron and an electron differ in energy');
+    if (!positron.address.includes('particle=positron')) fail(`particle: the address does not name it (${positron.address})`);
+    for (const e of page.errors) fail(`particle: ${e}`);
+  } finally {
+    await page.close();
+  }
+  // What a motion brings, and what an older link asks for.
+  for (const [query, particle, sign] of [['preset=atom', 'electron', -1], ['sign=-1', 'antiproton', -1], ['particle=positron&sign=-1', 'electron', -1]]) {
+    const page = await open(`/emrad/?${query}&view=full`);
+    try {
+      await page.wait(400);
+      agree(await page.eval(state), particle, sign, `with ?${query}`);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log(`${'the particle and the sign of the charge'.padEnd(64)} agree, and the mass is in the numbers`);
+}
+
 // The two themes: light unless the reader chose dark; the choice is kept; and what the
 // canvases take for the page's colour is the page's colour.
 for (const path of ['/emrad/?preset=harmonic&panel=0', '/']) {

@@ -170,6 +170,14 @@ select {
 .presets.four { grid-template-columns: repeat(4, 1fr); gap: 0.25rem; }
 .presets.four button { font-size: 0.74rem; padding: 0.3rem 0.1rem; }
 .presets button:hover { border-color: var(--accent); }
+/* A particle's symbol after its name: e⁻, e⁺, p, and p with a bar for the antiproton
+   (drawn as a line over the letter: a combining macron sits badly in many fonts). */
+.sym { font-family: "Latin Modern Math", "STIX Two Text", "Cambria Math", Georgia, "Times New Roman", serif; font-size: 1.08em; margin-left: 0.15em; }
+.sym sup { font-size: 0.72em; font-style: normal; line-height: 0; }
+.sym.bar { text-decoration: overline; text-decoration-thickness: 0.06em; }
+/* The particles wear their charge's colour, as the +/− switch does. */
+.particles button[data-sign="1"][aria-pressed="true"] { background: var(--positive); border-color: var(--positive); color: #fff; }
+.particles button[data-sign="-1"][aria-pressed="true"] { background: var(--negative); border-color: var(--negative); color: #fff; }
 .presets button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .hint { margin: 0.7rem 0 0.4rem; font-size: 0.82rem; line-height: 1.45; color: var(--muted); -webkit-user-select: text; user-select: text; }
 
@@ -182,7 +190,7 @@ body:not(.full) .panel.physics { display: none; }
 .readouts > div { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.16rem 0; }
 .readouts > div[hidden] { display: none; }
 .readouts dt { color: var(--muted); }
-.readouts dd { margin: 0; font-family: var(--mono); font-size: 0.8rem; text-align: right; -webkit-user-select: text; user-select: text; }
+.readouts dd { margin: 0; flex: none; white-space: nowrap; font-family: var(--mono); font-size: 0.8rem; text-align: right; -webkit-user-select: text; user-select: text; }
 
 canvas.plot { position: static; display: block; margin: 0.2rem auto 0.3rem; inset: auto; }
 #polar { width: 190px; height: 190px; }

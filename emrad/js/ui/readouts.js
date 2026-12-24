@@ -1,14 +1,14 @@
 // The Full view's own panel: the numbers in a laboratory's units, the formulae, where the
 // radiation goes, and the probe's trace.  The Basic view hides the whole of it.
 
-import { scales, kineticEV, SCALE_MIN, SCALE_MAX } from '../physics/units.js';
+import { scales, kineticEV, momentumEV, forcePerMass, PARTICLES, SCALE_MIN, SCALE_MAX } from '../physics/units.js';
 import { radiatedPower } from '../physics/field.js';
 import { sig, sci, quantity } from './format.js';
 import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
 const $ = (id) => document.getElementById(id);
-const ROWS = ['v', 'gamma', 'energy', 'accel', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'angle', 'photons', 'slow'];
+const ROWS = ['v', 'gamma', 'energy', 'momentum', 'accel', 'force', 'power', 'freq', 'lambda', 'cm', 'nbeta', 'threshold', 'angle', 'photons', 'slow'];
 // Photons of visible light (400 to 700 nm) a particle of charge e sends out per
 // centimetre of path when sin θ = 1:  2πα (1/λ₁ − 1/λ₂)   (Frank and Tamm).
 const PHOTONS_PER_CM = (2 * Math.PI / 137.035999) * (1 / 400e-7 - 1 / 700e-7);
@@ -93,18 +93,22 @@ export class PhysicsPanel {
     const v = Math.hypot(vx, vy), a = Math.hypot(ax, ay);
     value.v.textContent = `${sig(v, lang)} c = ${quantity(v * s.speed, this.unit(u.speed), lang, { prefix: false })}`;
     value.gamma.textContent = sig(1 / Math.sqrt(1 - v * v), lang, 4);
+    // These three are where the particle's mass is; nothing else here has it, the field least of all.
     value.energy.textContent = quantity(kineticEV(sim.particle, v), this.unit('eV'), lang);
+    value.momentum.textContent = quantity(momentumEV(sim.particle, v), this.unit('eV/c'), lang);
     value.accel.textContent = quantity(a * s.accel, this.unit(u.accel), lang, { prefix: false });
+    value.force.textContent = this.q(PARTICLES[sim.particle].mass * s.mass * forcePerMass(vx, vy, ax, ay) * s.accel, u.force);
     // In a medium, above its light speed, Liénard's formula has nothing to say.
     const power = radiatedPower(vx, vy, ax, ay, sim.cm);
     value.power.parentElement.hidden = Number.isNaN(power);
     if (!Number.isNaN(power)) value.power.textContent = this.q(power * s.power, u.power);
     const medium = sim.n > 1, nb = v * sim.n;
-    value.cm.parentElement.hidden = value.nbeta.parentElement.hidden = !medium;
+    value.cm.parentElement.hidden = value.nbeta.parentElement.hidden = value.threshold.parentElement.hidden = !medium;
     value.angle.parentElement.hidden = value.photons.parentElement.hidden = !(medium && nb > 1);
     if (medium) {
       value.cm.textContent = `c/n = ${sig(sim.cm, lang)} c`;
       value.nbeta.textContent = sig(nb, lang);
+      value.threshold.textContent = quantity(kineticEV(sim.particle, sim.cm), this.unit('eV'), lang);
       if (nb > 1) {
         const cos = 1 / nb;
         value.angle.textContent = `${sig((Math.acos(cos) * 180) / Math.PI, lang)}°`;

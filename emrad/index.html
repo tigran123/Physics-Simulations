@@ -99,13 +99,14 @@
       <label for="scale" data-i18n="scale.label"></label><output id="scale-out"></output>
       <input type="range" id="scale" step="1">
     </div>
-    <div class="row">
-      <span data-i18n="particle"></span>
-      <div class="segmented text" id="particle" role="group">
-        <button type="button" data-particle="electron" data-i18n="particle.electron"></button>
-        <button type="button" data-particle="proton" data-i18n="particle.proton"></button>
-      </div>
+    <div class="row"><span data-i18n="particle"></span></div>
+    <div class="presets particles" id="particle" role="group">
+      <button type="button" data-particle="electron" data-sign="-1"><span data-i18n="particle.electron"></span> <i class="sym">e<sup>−</sup></i></button>
+      <button type="button" data-particle="positron" data-sign="1"><span data-i18n="particle.positron"></span> <i class="sym">e<sup>+</sup></i></button>
+      <button type="button" data-particle="proton" data-sign="1"><span data-i18n="particle.proton"></span> <i class="sym">p</i></button>
+      <button type="button" data-particle="antiproton" data-sign="-1"><span data-i18n="particle.antiproton"></span> <i class="sym bar">p</i></button>
     </div>
+    <p class="hint" data-i18n="particle.note"></p>
     <div class="row">
       <span data-i18n="units"></span>
       <div class="segmented text" id="units" role="group">

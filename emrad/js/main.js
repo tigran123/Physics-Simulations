@@ -4,7 +4,7 @@
 import { History, STEP, CAPACITY, VX, VY } from './physics/trajectory.js';
 import { FieldLines } from './physics/lines.js';
 import { PRESETS, PRESET_IDS, defaults, makeMotion } from './physics/presets.js';
-import { SYSTEMS, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physics/units.js';
+import { SYSTEMS, PARTICLES, PARTICLE_IDS, SCALE_MIN, SCALE_MAX } from './physics/units.js';
 import { View } from './render/view.js';
 import { Painter } from './render/canvas.js';
 import { FieldMap, MAP_MODES } from './render/glmap.js';
@@ -19,6 +19,7 @@ const RATE = 3;              // time units per second of the clock on the wall, 
 const STEPS_PER_FRAME = 48;  // never more: a tab that slept does not wake to a burst
 const ONE_STEP = 8;          // samples the "one step" button advances
 const KEPT = 'emrad';        // where the reader's choices of view and units are remembered
+const PARTICLE = 'proton';   // who the charge is unless a motion or the address says otherwise
 
 const hist = new History(CAPACITY, STEP);
 const sim = {
@@ -36,7 +37,10 @@ const sim = {
   from: 0,
   sigma: 0.1,
   taper: 128,
-  sign: 1,
+  // Who the charge is, and its sign, which is that particle's: setParticle() keeps the
+  // two together.  The field knows only the sign; the mass is in the numbers.
+  particle: PARTICLE,
+  sign: PARTICLES[PARTICLE].sign,
   preset: 'free',
   params: Object.fromEntries(PRESET_IDS.map((id) => [id, defaults(id)])),
   motion: null,
@@ -50,7 +54,6 @@ const sim = {
   // The Full view: formulae, numbers in real units, the probe.
   full: window.matchMedia('(min-width: 46rem)').matches,
   units: 'si',
-  particle: 'electron',
   scale: 0,                  // one unit of length is 10^scale metres
   scaleLabel: '',
   probeOn: false,
@@ -75,14 +78,18 @@ function readKept() {
     const kept = JSON.parse(localStorage.getItem(KEPT) || '{}');
     if (typeof kept.full === 'boolean') sim.full = kept.full;
     if (SYSTEMS.includes(kept.units)) sim.units = kept.units;
-    if (PARTICLE_IDS.includes(kept.particle)) sim.particle = kept.particle;
     if (Number.isInteger(kept.scale) && kept.scale >= SCALE_MIN && kept.scale <= SCALE_MAX) sim.scale = kept.scale;
   } catch { /* nothing kept, or nothing can be */ }
 }
 function keep() {
   try {
-    localStorage.setItem(KEPT, JSON.stringify({ full: sim.full, units: sim.units, particle: sim.particle, scale: sim.scale }));
+    localStorage.setItem(KEPT, JSON.stringify({ full: sim.full, units: sim.units, scale: sim.scale }));
   } catch { /* as above */ }
+}
+
+function setParticle(id) {
+  sim.particle = id;
+  sim.sign = PARTICLES[id].sign;
 }
 
 // The address says what is on the screen, so that a link to it shows the same.
@@ -103,8 +110,11 @@ function readAddress() {
   if (q.has('gain') && gain >= -1 && gain <= 1) sim.show.gain = gain;
   const count = Number(q.get('count'));
   if (count >= 4 && count <= 64) sim.show.count = 2 * Math.round(count / 2);
-  if (PRESETS[sim.preset].sign) sim.sign = PRESETS[sim.preset].sign;
-  if (q.get('sign') === '-1') sim.sign = -1; else if (q.get('sign') === '1') sim.sign = 1;
+  // The particle: the motion's own, or the one the address names.  An address may also
+  // name the sign alone, as older links do: the particle of that sign and the same mass.
+  if (PRESETS[sim.preset].particle) setParticle(PRESETS[sim.preset].particle);
+  if (PARTICLE_IDS.includes(q.get('particle'))) setParticle(q.get('particle'));
+  if (q.has('sign') && [1, -1].includes(Number(q.get('sign'))) && Number(q.get('sign')) !== sim.sign) setParticle(PARTICLES[sim.particle].anti);
   const n = Number(q.get('n'));
   if (q.has('n') && n >= 1 && n <= N_MAX) setMedium(n);
   else if (PRESETS[sim.preset].medium) setMedium(PRESETS[sim.preset].medium);
@@ -116,7 +126,6 @@ function readAddress() {
   if (q.get('view') === 'basic') sim.full = false;
   else if (q.get('view') === 'full') sim.full = true;
   if (SYSTEMS.includes(q.get('units'))) sim.units = q.get('units');
-  if (PARTICLE_IDS.includes(q.get('particle'))) sim.particle = q.get('particle');
   const scale = Number(q.get('scale'));
   if (q.has('scale') && Number.isInteger(scale) && scale >= SCALE_MIN && scale <= SCALE_MAX) sim.scale = scale;
   const at = (q.get('probe') || '').split(',').map(Number);
@@ -134,7 +143,7 @@ function writeAddress() {
     const q = new URLSearchParams();
     q.set('preset', sim.preset);
     for (const [name, v] of Object.entries(sim.params[sim.preset])) q.set(name, String(v));
-    if (sim.sign !== (PRESETS[sim.preset].sign || 1)) q.set('sign', String(sim.sign));
+    if (sim.particle !== (PRESETS[sim.preset].particle || PARTICLE)) q.set('particle', sim.particle);
     if (sim.n !== (PRESETS[sim.preset].medium || 1)) q.set('n', String(sim.n));
     const usual = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, ...PRESETS[sim.preset].show };
     if (!sim.show.lines) q.set('lines', '0');
@@ -150,7 +159,6 @@ function writeAddress() {
     // then shows what its maker saw, and a plain address leaves the reader's own.
     if (old.has('view')) q.set('view', sim.full ? 'full' : 'basic');
     if (old.has('units')) q.set('units', sim.units);
-    if (old.has('particle')) q.set('particle', sim.particle);
     if (old.has('scale')) q.set('scale', String(sim.scale));
     if (sim.probeOn && sim.full) q.set('probe', `${probe.x.toFixed(2)},${probe.y.toFixed(2)}`);
     for (const name of ['lang', 'theme', 'paused', 'panel', 'bare']) if (old.has(name)) q.set(name, old.get(name));
@@ -348,7 +356,7 @@ const act = {
     // take away a medium already chosen.
     if (PRESETS[id].medium && sim.n === 1) setMedium(PRESETS[id].medium);
     Object.assign(sim.show, PRESETS[id].show);
-    if (PRESETS[id].sign) sim.sign = PRESETS[id].sign;
+    if (PRESETS[id].particle) setParticle(PRESETS[id].particle);
     start();
     controls.buildParams();
     controls.refresh();
@@ -366,7 +374,15 @@ const act = {
     }
     writeAddress();
   },
-  sign(s) { sim.sign = s; probe.clear(); controls.refresh(); writeAddress(); },
+  // Turning the sign turns the particle into its antiparticle; choosing a particle
+  // chooses its sign.  Either way the two controls say the same thing afterwards.
+  sign(s) { if (s !== sim.sign) act.particle(PARTICLES[sim.particle].anti); },
+  particle(id) {
+    const turned = PARTICLES[id].sign !== sim.sign;
+    setParticle(id);
+    if (turned) probe.clear();
+    controls.refresh(); physicsPanel.refresh(); writeAddress();
+  },
   medium(n) {
     setMedium(n);
     sim.lines.seed(sim.cm);          // the same motion, against another light speed
@@ -394,7 +410,6 @@ const act = {
     keep(); layout(); controls.refresh(); physicsPanel.refresh(); writeAddress();
   },
   units(system) { sim.units = system; keep(); sim.scaleLabel = physicsPanel.scaleLabel(); physicsPanel.refresh(); writeAddress(); },
-  particle(id) { sim.particle = id; keep(); physicsPanel.refresh(); writeAddress(); },
   scale(exponent) { sim.scale = exponent; keep(); sim.scaleLabel = physicsPanel.scaleLabel(); physicsPanel.refresh(); writeAddress(); },
   probe(on) { sim.probeOn = on; probe.clear(); physicsPanel.refresh(); writeAddress(); },
 };

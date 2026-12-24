@@ -41,9 +41,8 @@ export const PRESETS = {
                         amp:  { min: 0.1, max: 3, step: 0.05, def: 0.5 } } },
   circular: { params: { beta: { min: 0.02, max: 0.95, step: 0.01, def: 0.5 },
                         radius: { min: 0.2, max: 3, step: 0.05, def: 1 } } },
-  // An electron, so the charge is made negative; and time runs faster, for the first
-  // turns are slow.
-  atom:     { params: { loss: { min: 0, max: 3, step: 0.05, def: 1 } }, sign: -1 },
+  // The charge here is an electron, whatever it was before.
+  atom:     { params: { loss: { min: 0, max: 3, step: 0.05, def: 1 } }, particle: 'electron' },
   hyperbolic: { params: { accel: { min: 0.1, max: 2, step: 0.05, def: 0.4 } } },
   random:   { params: { beta: { min: 0.1, max: 0.95, step: 0.01, def: 0.7 } } },
 };
