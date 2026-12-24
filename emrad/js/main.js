@@ -23,6 +23,8 @@ const STEPS_PER_FRAME = 48;  // never more: a tab that slept does not wake to a 
 const ONE_STEP = 8;          // samples the "one step" button advances
 const KEPT = 'emrad';        // where the reader's choices of view and units are remembered
 const PARTICLE = 'proton';   // who the charge is unless a motion or the address says otherwise
+// What is drawn, unless a motion or the address says otherwise.
+const SHOW = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, follow: false };
 const DEPTH = 0.5;           // the pond's depth, cm, unless the address says otherwise: a ripple tank's
 const DEPTH_MIN = 0.3, DEPTH_MAX = 30;
 const SQUARE = 2;            // and what one grid square is on the water, cm: a finger's size of scene
@@ -50,7 +52,7 @@ const sim = {
   preset: 'free',
   params: Object.fromEntries(PRESET_IDS.map((id) => [id, defaults(id)])),
   motion: null,
-  show: { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, follow: false },
+  show: { ...SHOW },
   mapWorks: false,           // whether this browser can draw the coloured map at all
   paused: false,
   rate: RATE,
@@ -176,7 +178,7 @@ function writeAddress() {
       if (sim.water.depth !== DEPTH) q.set('depth', String(sim.water.depth));
       if (sim.water.square !== SQUARE) q.set('square', String(sim.water.square));
     }
-    const usual = { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, ...PRESETS[sim.preset].show };
+    const usual = { ...SHOW, ...PRESETS[sim.preset].show };
     if (!sim.show.lines) q.set('lines', '0');
     if (sim.show.count !== 24) q.set('count', String(sim.show.count));
     if (sim.show.map !== usual.map) q.set('map', sim.show.map);
@@ -192,7 +194,8 @@ function writeAddress() {
     if (old.has('units')) q.set('units', sim.units);
     if (old.has('scale')) q.set('scale', String(sim.scale));
     if (sim.probeOn && sim.full) q.set('probe', `${probe.x.toFixed(2)},${probe.y.toFixed(2)}`);
-    for (const name of ['lang', 'theme', 'paused', 'panel', 'bare', 'pond']) if (old.has(name)) q.set(name, old.get(name));
+    for (const name of ['lang', 'theme', 'panel', 'bare', 'pond']) if (old.has(name)) q.set(name, old.get(name));
+    if (old.has('paused') && sim.paused) q.set('paused', '1');       // a clock set running again is not a stopped one
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 300);
 }
@@ -506,7 +509,30 @@ const act = {
     if (!sim.paused) { sim.paused = true; controls.refresh(); }
     for (let i = 0; i < ONE_STEP; i++) stepOnce();
   },
-  reset() { start(); },
+  // Start again: the motion from its beginning, with every setting as choosing this
+  // motion afresh would have it: its sliders, the way round, the particle, the medium,
+  // what is drawn, the pond's depth and size, where the probe stands, the speed of time;
+  // and the clock runs.  (A steady motion has no beginning to go back to: begun again
+  // with the settings it had, a circle would show the same picture with the charge moved.)
+  // Left alone is how the reader has arranged the screen: the view and the panels, the
+  // units and the scale, whether the pond and the probe are out, the language, the theme.
+  reset() {
+    const id = sim.preset;
+    Object.assign(sim.params[id], defaults(id));
+    sim.dir = 1;
+    Object.assign(sim.show, SHOW, { follow: !!PRESETS[id].follow }, PRESETS[id].show);
+    setParticle(PRESETS[id].particle || PARTICLE);
+    setMedium(PRESETS[id].medium || 1);
+    sim.water.depth = DEPTH; sim.water.square = SQUARE;
+    sim.rate = RATE; sim.paused = false;
+    probe.home();
+    start();
+    waterWords();
+    controls.buildParams();
+    controls.refresh();
+    physicsPanel.refresh();
+    writeAddress();
+  },
   panel(open) { panel.hidden = !open; layout(); controls.refresh(); },
 
   view(full) {

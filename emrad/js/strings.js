@@ -110,7 +110,7 @@ export const STRINGS = {
     'time.play': 'Run',
     'time.pause': 'Pause',
     'time.step': 'One step',
-    'time.reset': 'Start again',
+    'time.reset': 'Start again, with every setting as at first',
     'time.rate': 'Speed of time',
 
     'readout.speed': 'v = {v} c',
@@ -326,7 +326,7 @@ export const STRINGS = {
     'time.play': 'Пуск',
     'time.pause': 'Пауза',
     'time.step': 'Один шаг',
-    'time.reset': 'Сначала',
+    'time.reset': 'Сначала, с исходными настройками',
     'time.rate': 'Ход времени',
 
     'readout.speed': 'v = {v} c',

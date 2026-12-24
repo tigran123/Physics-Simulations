@@ -21,7 +21,7 @@ export class Probe {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.dpr = 0;
-    this.x = 4; this.y = 2.5;
+    this.home();
     this.ex = new Float32Array(KEPT); this.ey = new Float32Array(KEPT); this.b = new Float32Array(KEPT);
     this.n = 0; this.head = 0;
     this.now = [0, 0, 0];               // Ex, Ey, c·B at the probe at this moment
@@ -30,6 +30,9 @@ export class Probe {
     this.peak = 1e-6;
     this.f = new Float64Array(9);
   }
+
+  /** Where the probe stands until it is dragged. */
+  home() { this.x = 4; this.y = 2.5; }
 
   clear() { this.n = 0; this.head = 0; this.peak = 1e-6; }
 

@@ -280,6 +280,62 @@ for (const lang of ['en', 'ru']) {
   }
 }
 
+// "Start again" puts every setting back to what choosing the motion afresh gives, and
+// leaves the screen as the reader arranged it: the view, the pond and the probe stay out.
+{
+  const state = `(() => {
+    const { sim, probe } = window.emrad, h = sim.hist, o = h.slotOf(h.n - 1) * 6, b = h.buf;
+    const slider = (id) => Number(document.getElementById(id).value);
+    return { params: { ...sim.params[sim.preset] }, dir: sim.dir, particle: sim.particle, n: sim.n, show: { ...sim.show },
+      rate: sim.rate, paused: sim.paused, water: [sim.water.on, sim.water.depth, sim.water.square], probe: [sim.probeOn, probe.x, probe.y],
+      full: sim.full, units: sim.units, fastest: h.maxSpeed(), spin: b[o] * b[o + 3] - b[o + 1] * b[o + 2], t: sim.t,
+      sliders: { beta: slider('param-beta'), medium: slider('medium'), rate: slider('rate') },
+      pressed: document.querySelector('#particle button[aria-pressed="true"]').dataset.particle,
+      cw: document.querySelector('#presets .turn').classList.contains('cw'), address: location.search };
+  })()`;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const page = await open('/emrad/?preset=circular&beta=0.8&radius=2&dir=cw&particle=electron&n=1.33&fronts=1&map=b&gain=0.5&arrows=1&grid=0&count=40&rate=6&paused=1&water=1&depth=30&square=10&view=full&units=gauss&probe=-2,1');
+  try {
+    await page.wait(700);
+    const a = await page.eval(state);
+    if (!(a.params.beta === 0.8 && a.dir === -1 && a.particle === 'electron' && a.n === 1.33 && a.paused && a.water[1] === 30)) fail(`start again: the address was not taken up: ${JSON.stringify(a)}`);
+    await page.eval(`document.getElementById('reset').click()`);
+    await page.wait(900);
+    const r = await page.eval(state);
+    if (!same(r.params, { beta: 0.5, radius: 1 })) fail(`start again: the sliders are at ${JSON.stringify(r.params)}`);
+    if (!(r.dir === 1 && !r.cw && r.spin > 0)) fail(`start again: the charge goes ${r.spin > 0 ? 'anti' : ''}clockwise, the arrow says ${r.cw ? '' : 'anti'}clockwise`);
+    if (!(r.particle === 'proton' && r.pressed === 'proton')) fail(`start again: the particle is ${r.particle}, the panel says ${r.pressed}`);
+    if (r.n !== 1) fail(`start again: the medium is still n = ${r.n}`);
+    if (!same(r.show, { lines: true, count: 24, map: 'rad', gain: 0, arrows: false, fronts: false, grid: true, follow: false })) fail(`start again: what is drawn is ${JSON.stringify(r.show)}`);
+    if (!(r.rate === 3 && !r.paused && r.t > a.t + 1)) fail(`start again: rate ${r.rate}, paused ${r.paused}, the clock at ${r.t} from ${a.t}`);
+    if (!same(r.sliders, { beta: 0.5, medium: 1, rate: 3 })) fail(`start again: the page's sliders stand at ${JSON.stringify(r.sliders)}`);
+    if (!(Math.abs(r.fastest - 0.5) < 1e-12)) fail(`start again: the history still holds a speed of ${r.fastest}`);
+    if (!same(r.water, [true, 0.5, 2])) fail(`start again: the pond is ${JSON.stringify(r.water)} (on, depth, square)`);
+    if (!same(r.probe, [true, 4, 2.5])) fail(`start again: the probe is ${JSON.stringify(r.probe)} (out, x, y)`);
+    if (!(r.full && r.units === 'gauss')) fail(`start again: the view or the units were changed (${r.full}, ${r.units})`);
+    for (const gone of ['dir=', 'particle=', 'n=', 'fronts=', 'map=', 'gain=', 'arrows=', 'grid=', 'count=', 'rate=', 'depth=', 'square=', 'paused=']) {
+      if (r.address.includes('&' + gone)) fail(`start again: the address still says ${gone} (${r.address})`);
+    }
+    if (!r.address.includes('water=1') || !r.address.includes('beta=0.5')) fail(`start again: the address is ${r.address}`);
+    for (const e of page.errors) fail(`start again: ${e}`);
+    console.log(`${'start again, on a circle'.padEnd(64)} ${r.address}`);
+  } finally {
+    await page.close();
+  }
+  // A motion that brings its own medium and its own things to see gets those back.
+  const own = await open('/emrad/?preset=cherenkov&beta=0.3&n=1&fronts=0&map=e&particle=electron');
+  try {
+    await own.wait(600);
+    await own.eval(`document.getElementById('reset').click()`);
+    await own.wait(600);
+    const r = await own.eval(`(() => { const { sim } = window.emrad; return { beta: sim.params.cherenkov.beta, n: sim.n, fronts: sim.show.fronts, map: sim.show.map, follow: sim.show.follow, particle: sim.particle, exact: sim.exact }; })()`);
+    if (!same(r, { beta: 0.95, n: 1.33, fronts: true, map: 'b', follow: true, particle: 'proton', exact: false })) fail(`start again, Vavilov–Cherenkov: ${JSON.stringify(r)}`);
+    for (const e of own.errors) fail(`start again, Vavilov–Cherenkov: ${e}`);
+  } finally {
+    await own.close();
+  }
+}
+
 // A number's name explains itself under the pointer, in a card under the name; the
 // switch beneath the numbers turns that off, and the choice is kept.  And the probe's
 // plot has a grid, whose step is told beside it.
