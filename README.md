@@ -6,7 +6,7 @@ to install, no build step, and nothing loaded from other sites. English and Russ
 
 | Simulator | What it shows |
 |---|---|
-| [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units. And beside it, on request, a finger moving the same way on water of a chosen depth: the analogy, and where it fails |
+| [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units. Several charges too, their fields added: a dipole to pull about, Hertz's dipole shedding loops of field, a pair that parts and meets, a row of sources that makes a beam, a ring that hardly radiates. And beside it, on request, a finger moving the same way on water of a chosen depth: the analogy, and where it fails |
 
 ## Running it here
 
@@ -22,8 +22,10 @@ needed. Any static one does:
     node tools/shot.mjs /emrad/ --wait 1500 --shot out/emrad.png
 
 `npm run check` loads every motion of the simulator, fails on anything a page logs as an
-error, and compares the field the graphics card computes with the field the tested
-JavaScript computes, point by point. `tools/shot.mjs` opens one page, can drag the mouse
+error, and compares what the graphics card computes with what the tested JavaScript
+computes, point by point: the field, the flux function that the lines of charges on one
+axis are drawn from, the pond; and lines followed through the card's grid of the field
+with lines followed through the exact field. `tools/shot.mjs` opens one page, can drag the mouse
 over it and save a screenshot. Both need Node 22 or later and an installed Chrome, and
 nothing else.
 

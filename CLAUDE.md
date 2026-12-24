@@ -47,6 +47,36 @@ has chosen to keep its pond in. And in those shaders, never take a sine, a cosin
 exponential: they come from JavaScript in a small texture. A card's own sine may be good
 to three figures only (the software renderer's is), and the transform compounds it.
 
+## Several charges
+
+A motion is a scene (`emrad/js/physics/presets.js`): one part or up to four, each with a
+history and field lines of its own. The first is the lead: `sim.hist`, `sim.lines` and
+`sim.sign` are its own, and the numbers are about it. Histories keep step: sample j of
+one is of the same moment as sample j of another.
+
+- **The field is the sum** (`fieldSum` in `physics/field.js`), in JavaScript and in both
+  shaders, and `FieldMap.selftest()` compares the sums.
+- **Lines, three ways** (`sim.lineMode`). One charge: `physics/lines.js`, as before.
+  Charges on one axis: the curves on which the flux function of `physics/flux.js` is
+  constant, drawn by the map's shader. Any others: followed step by step through the
+  summed field (`physics/tracer.js`), on a grid of it that the card renders and the
+  page reads back. Two more pairs that must agree, and the check holds both: the
+  shader's flux function with `flux.js` (in `selftest()`), and lines through the card's
+  grid with lines through the exact field (`linesSelftest()`).
+- **The map of several charges is two passes**: the field into a picture of its own,
+  which may be coarse, and the screen from that picture, lines at the screen's own
+  pixels (`SCREEN` in `render/shaders.js`). Lines are never drawn coarser than the screen.
+- **Coarser only where it helps.** Whatever makes a picture coarser when frames are slow
+  goes by `render/pace.js`: a trial, undone if the frames got no shorter. A page knows how
+  long a frame took, not why.
+- **A slider's name is its name in the address**, where `count` is taken (the number of
+  lines). A test keeps the names apart.
+- **Whatever rewrites a history must clear the undo** (`undo.clear()` in `main.js`), or a
+  step back puts back samples of a past that is no longer there. A motion that empties
+  its own history is noticed without being told (the history's `epoch`).
+- **Far away, reckon from a fixed point, and average over a period.** `physics/farfield.js`
+  says why, for each.
+
 `shot.mjs` exits 1 if the page logged an error. Its header lists what it can do (drag,
 click, keys, evaluate an expression). `out/` is not committed.
 
