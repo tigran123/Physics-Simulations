@@ -103,6 +103,15 @@ for (const [query, exact] of CASES) {
     await page.wait(300);
     const cards = await page.eval(`document.querySelectorAll('.card a').length`);
     if (!(cards >= 1)) fail('home page: no simulator listed');
+    // A card must stay where it is when the pointer comes to it.
+    const place = `(() => { const r = document.querySelector('.card a').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()`;
+    const before = await page.eval(place);
+    await page.move([(before[0] + before[2]) / 2, before[1] + 60], 0, 0);
+    await page.wait(400);
+    const under = await page.eval(place);
+    const marked = await page.eval(`document.querySelector('.card a').matches(':hover')`);
+    if (!marked) fail('home page: the pointer did not reach the card');
+    if (before.join() !== under.join()) fail(`home page: the card moves under the pointer, from ${before} to ${under}`);
     for (const e of page.errors) fail(`home page: ${e}`);
     console.log(`${'the home page'.padEnd(64)} ${cards} simulator(s) listed`);
   } finally {
