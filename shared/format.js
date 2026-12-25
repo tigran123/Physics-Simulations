@@ -31,6 +31,18 @@ export function sci(x, lang, digits = 3) {
 }
 
 /**
+ * The metric prefix that suits numbers as large as x: { factor, prefix }, so that x/factor
+ * is between 1 and 1000 and the unit is written prefix + its name.  For an axis, where
+ * every number shares one unit.
+ */
+export function prefixFor(x, lang) {
+  const table = PREFIX[lang] || PREFIX.en;
+  if (!Number.isFinite(x) || x === 0) return { factor: 1, prefix: '' };
+  const g = Math.max(-8, Math.min(8, Math.floor(Math.log10(Math.abs(x)) / 3)));
+  return { factor: 1000 ** g, prefix: g >= 0 ? table.up[g] : table.down[-g] };
+}
+
+/**
  * A quantity with its unit: "5.14 GV/m" when the unit takes metric prefixes, otherwise
  * "1.72×10⁷ statV/cm".  `unit` is the unit's name already in the reader's language.
  */

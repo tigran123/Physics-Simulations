@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phase Space: Classical and Quantum</title>
+<meta name="description" content="The Wigner function of a particle, under quantum mechanics and under classical mechanics, side by side.">
+<meta name="theme-color" content="#f6f7f9">
+<script src="../shared/theme-early.js"></script>
+<link rel="icon" href="../shared/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../shared/site.css">
+<link rel="stylesheet" href="../shared/sim.css">
+<link rel="stylesheet" href="wigner.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body class="sim">
+
+<canvas id="plane" aria-hidden="true"></canvas>
+<canvas id="draw" tabindex="0" data-i18n-aria="canvas.aria"></canvas>
+
+<header class="topbar">
+  <a class="round" href="../" data-i18n-title="nav.home" data-i18n-aria="nav.home">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+  </a>
+  <h1 data-i18n="title"></h1>
+  <div class="segmented text" id="view" role="group" data-i18n-aria="view.aria">
+    <button type="button" data-view="basic" data-i18n="view.basic"></button>
+    <button type="button" data-view="full" data-i18n="view.full"></button>
+  </div>
+  <div id="theme"></div>
+  <div id="lang"></div>
+  <button class="round" id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel"
+          data-i18n-title="nav.panel" data-i18n-aria="nav.panel">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+  </button>
+</header>
+
+<aside class="panel" id="panel">
+  <section>
+    <h2 data-i18n="section.scene"></h2>
+    <div class="presets" id="scenes" role="group"></div>
+    <p class="hint" id="hint"></p>
+    <div id="params"></div>
+  </section>
+  <section>
+    <h2 data-i18n="section.state"></h2>
+    <div class="presets four" id="kinds" role="group"></div>
+    <p class="hint" id="about"></p>
+    <div class="slider">
+      <label for="sx" data-i18n="state.sx" data-tip="tip.sx"></label><output id="sx-out"></output>
+      <input type="range" id="sx" min="0.2" max="2" step="0.01">
+    </div>
+    <div class="slider" id="phase-row">
+      <label for="phase" data-i18n="state.phase" data-tip="tip.phase"></label><output id="phase-out"></output>
+      <input type="range" id="phase" min="0" max="360" step="5">
+    </div>
+    <div class="slider" id="level-row">
+      <label for="level" data-i18n="state.level" data-tip="tip.level"></label><output id="level-out"></output>
+      <input type="range" id="level" min="0" max="8" step="1">
+    </div>
+  </section>
+  <section>
+    <h2 data-i18n="section.show"></h2>
+    <label class="check"><input type="checkbox" id="show-classical"><span data-i18n="show.classical" data-tip="tip.classical"></span></label>
+    <div class="row">
+      <label for="lattice" data-i18n="show.lattice" data-tip="tip.lattice"></label>
+      <select id="lattice">
+        <option value="128">128 × 128</option>
+        <option value="256">256 × 256</option>
+        <option value="512">512 × 512</option>
+      </select>
+    </div>
+  </section>
+</aside>
+
+<aside class="panel physics" id="physics" hidden>
+  <section>
+    <h2 data-i18n="section.numbers"></h2>
+    <div class="heads" aria-hidden="true"><span></span><span data-i18n="col.quantum"></span><span data-i18n="col.classical"></span><span></span></div>
+    <dl class="readouts two" id="readouts"></dl>
+    <label class="check"><input type="checkbox" id="show-tips"><span id="tips-label" data-i18n="tips.hover"></span></label>
+    <div class="row">
+      <span data-i18n="units" data-tip="tip.units"></span>
+      <div class="segmented text" id="units" role="group">
+        <button type="button" data-units="atomic" data-i18n="units.atomic"></button>
+        <button type="button" data-units="si" data-i18n="units.si"></button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2 data-i18n="section.method"></h2>
+    <div class="heads" aria-hidden="true"><span></span><span data-i18n="col.quantum"></span><span data-i18n="col.classical"></span><span></span></div>
+    <dl class="readouts two" id="method"></dl>
+  </section>
+</aside>
+
+<div class="tip" id="tip" role="tooltip" hidden><strong></strong><span></span></div>
+
+<footer class="transport">
+  <button class="round" id="reset" type="button" data-i18n-title="time.reset" data-i18n-aria="time.reset">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a7.5 7.5 0 1 1-1.4 5.5M6 3.5V8h4.5"/></svg>
+  </button>
+  <button class="round" id="reverse" type="button" aria-pressed="false" data-i18n-title="time.reverse" data-i18n-aria="time.reverse">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M12 6v12L4 12zM20 6v12l-8-6z"/></svg>
+  </button>
+  <button class="round" id="back" type="button" data-i18n-title="time.back" data-i18n-aria="time.back">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M18 5.5v13L8.5 12z"/><path d="M6 5.5v13"/></svg>
+  </button>
+  <button class="round big" id="play" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-pause"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-play"><path class="solid" d="M8 5.2v13.6L19 12z"/></svg>
+  </button>
+  <button class="round" id="step" type="button" data-i18n-title="time.step" data-i18n-aria="time.step">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M6 5.5v13L15.5 12z"/><path d="M18 5.5v13"/></svg>
+  </button>
+  <div class="slider rate">
+    <label for="rate" data-i18n="time.rate"></label><output id="rate-out"></output>
+    <input type="range" id="rate" min="0.25" max="4" step="0.25">
+  </div>
+  <output class="speed clock" id="clock" data-i18n-title="time.now"></output>
+</footer>
+
+</body>
+</html>

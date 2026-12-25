@@ -7,6 +7,7 @@ import { STRINGS } from './strings.js';
 
 const SIMS = [
   { id: 'emrad', href: 'emrad/', img: { light: 'emrad/thumb-light.png', dark: 'emrad/thumb-dark.png' } },
+  { id: 'wigner', href: 'wigner/', img: { light: 'wigner/thumb-light.png', dark: 'wigner/thumb-dark.png' } },
 ];
 
 const cards = document.getElementById('cards');

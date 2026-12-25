@@ -1,0 +1,34 @@
+/* What the phase-space simulator's page has of its own, over the frame every simulator
+   shares (shared/sim.css, which comes first). */
+
+/* The coloured plane under the canvas that is drawn on and that takes the pointer. */
+#plane { z-index: 0; }
+#draw { z-index: 1; touch-action: none; outline: none; cursor: crosshair; }
+body.grabbing #draw { cursor: grabbing; }
+
+/* The numbers stand in two columns, one to a mechanics, and their unit in a third.  A
+   column keeps its width whatever is in it: a panel does not jump as the numbers run. */
+.panel.physics { width: 22rem; }
+.heads, .readouts.two > div { display: grid; grid-template-columns: minmax(0, 1fr) 5.1rem 5.1rem 2.9rem; gap: 0 0.35rem; align-items: baseline; }
+.heads { margin: 0 0 0.15rem; font-size: 0.72rem; color: var(--muted); }
+.heads span + span { text-align: right; }
+/* (One height of line for all of a row, or a row with a unit in it stands taller than one without.) */
+.readouts.two > div { padding: 0.16rem 0; line-height: 1.25rem; }
+.readouts.two dt, .readouts.two dd { line-height: inherit; }
+.readouts.two dd { overflow: hidden; text-overflow: clip; }
+.readouts.two dd.unit { text-align: left; color: var(--muted); font-family: var(--font); font-size: 0.78rem; }
+.readouts.two { margin-bottom: 0.7rem; }
+
+/* Time running backward: the button is held down while it does. */
+.round[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+.transport .clock { min-width: 8.6rem; }
+.panel .row select { max-width: 9.2rem; }
+
+@media (max-width: 46rem) {
+  /* The pictures are the point: the sheet of controls leaves them more than half the screen. */
+  .panel { max-height: 36dvh; }
+  .panel.physics { width: auto; max-height: 26dvh; }
+  .heads, .readouts.two > div { grid-template-columns: minmax(0, 1fr) 4.9rem 4.9rem 2.7rem; }
+  .transport .clock { min-width: 0; flex: 1 1 100%; }
+}

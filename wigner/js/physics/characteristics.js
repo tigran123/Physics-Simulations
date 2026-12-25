@@ -46,16 +46,30 @@ import { physical, defaults } from './scenes.js';
  * The ensemble is laid out on a lattice of its own over the first state, so many points
  * to one of the picture's steps in x and in p, within these bounds on a side.
  */
-export const ENSEMBLE = { perStep: 2, least: 128, most: 512 };
+export const ENSEMBLE = { perStep: 1.5, least: 128, most: 512 };
 /** How far a picture in n steps may be from the same in 2n, as a share of ∫∫|W|; and the most steps a picture is ever taken in. */
 export const TOLERANCE = 1e-4, MOST_STEPS = 64;
+/** Halving the step should quarter the error; where it leaves more than this share of it, the step is not what is wrong. */
+export const STILL = 0.6;
 
 /**
  * n steps of dt for every point of two arrays: x by v(p)·dt/2, p by −U′(x)·dt, x by
- * v(p)·dt/2, the half drifts that meet between two steps taken as one.
+ * v(p)·dt/2, the half drifts that meet between two steps taken as one.  `v` is the
+ * velocity as a function of p, or a number, one over the mass, where it is simply p/m.
  */
 export function leap(xs, ps, v, dU, dt, n, count = xs.length) {
   const h = 0.5 * dt;
+  if (typeof v === 'number') {
+    const hv = h * v, dv = dt * v;
+    for (let i = 0; i < count; i++) {
+      let x = xs[i], p = ps[i];
+      x += hv * p;
+      for (let s = 1; s < n; s++) { p -= dt * dU(x); x += dv * p; }
+      p -= dt * dU(x);
+      xs[i] = x + hv * p; ps[i] = p;
+    }
+    return;
+  }
   for (let i = 0; i < count; i++) {
     let x = xs[i], p = ps[i];
     x += h * v(p);
@@ -68,32 +82,48 @@ export function leap(xs, ps, v, dU, dt, n, count = xs.length) {
 }
 
 export class Characteristics {
-  /** Described as an Engine is (engine.js); `quantum` is not asked. */
+  /**
+   * Described as an Engine is (engine.js); `quantum` is not asked.  `bins`: how many
+   * places and momenta the two densities are reckoned on, if not the picture's own
+   * number: a picture may be made finer than the densities need be, and the ensemble is
+   * as numerous as the densities ask.
+   */
   constructor(config) {
-    const { scene, params = defaults(scene), mass = 1, hbar = 1, c = null, n = 256, state = null } = config;
-    this.config = { scene, params, mass, hbar, c, quantum: false, n, state };
+    const { scene, params = defaults(scene), mass = 1, hbar = 1, c = null, n = 256, bins = n, state = null } = config;
+    this.config = { scene, params, mass, hbar, c, quantum: false, n, bins, state };
     this.scene = physical(scene, params, mass);
     this.grid = new Grid({ x: this.scene.box.x, p: this.scene.box.p, nx: n });
+    this.bins = bins === n ? this.grid : new Grid({ x: this.scene.box.x, p: this.scene.box.p, nx: bins });
     this.hbar = hbar;
     this.kin = kinetic(mass, c === null ? Infinity : c);
+    this.v = this.kin.relativistic ? this.kin.v : 1 / mass;      // as leap() wants the velocity
     this.dt = this.scene.dt;
-    this.state = state ?? { kind: 'packet', ...this.scene.packet };
+    const { nx, np } = this.grid;
+    this.bx = new Float64Array(nx * np); this.bp = new Float64Array(nx * np);
+    this.picture = new Float64Array(nx * np);
+    this.steps = 1; this.error = 0;
+    this.restart(state ?? { kind: 'packet', ...this.scene.packet });
+  }
+
+  /** From the beginning again with another state: both flocks laid out afresh. */
+  restart(state) {
+    const { hbar, mass } = this.config;
+    this.state = state;
+    this.config.state = state;
     const opts = { hbar, centre: this.scene.centre, m: mass, omega: this.scene.omega ?? 1 / mass };
-    const f = wigner(this.state, opts);
+    const f = wigner(state, opts);
     this.first = this.scene.wrap ? onRing(f, this.grid) : f;        // the first state, as the picture wants it
 
     // The picture's flock: a point at every lattice place.
     const { nx, np, xs, ps } = this.grid;
-    this.bx = new Float64Array(nx * np); this.bp = new Float64Array(nx * np);
     for (let j = 0; j < np; j++) for (let i = 0; i < nx; i++) { this.bx[j * nx + i] = xs[i]; this.bp[j * nx + i] = ps[j]; }
-    this.picture = new Float64Array(nx * np);
     this.stale = true;
 
     // The ensemble: a lattice of its own over the state, each point weighing what the
     // state is there, on the line and not the ring: these are where the particle is.
-    const box = support(this.state, opts);
+    const box = support(state, opts);
     const side = (width, step) => Math.min(ENSEMBLE.most, Math.max(ENSEMBLE.least, Math.ceil((ENSEMBLE.perStep * width) / step)));
-    const Nx = side(box.x[1] - box.x[0], this.grid.dx), Np = side(box.p[1] - box.p[0], this.grid.dp);
+    const Nx = side(box.x[1] - box.x[0], this.bins.dx), Np = side(box.p[1] - box.p[0], this.bins.dp);
     const hx = (box.x[1] - box.x[0]) / Nx, hp = (box.p[1] - box.p[0]) / Np, cell = hx * hp;
     const fx = new Float64Array(Nx * Np), fp = new Float64Array(Nx * Np), fw = new Float64Array(Nx * Np);
     let count = 0, top = 0, squares = 0, absolute = 0, total = 0, slopeX = 0, slopeP = 0;
@@ -119,7 +149,7 @@ export class Characteristics {
     // point misplaced by δ makes a picture wrong by about δ times this.
     this.fine = { x: slopeX / hx / absolute, p: slopeP / hp / absolute };
 
-    this.k = 0; this.steps = 1; this.error = 0;
+    this.k = 0;
   }
 
   get t() { return this.k * this.dt; }
@@ -139,20 +169,22 @@ export class Characteristics {
    * in 2n, and n doubled until the two leave the picture the same to the tolerance.
    */
   calibrate({ tolerance = TOLERANCE, raise = false } = {}) {
-    const { fx, fp, fw, kin, scene, dt, fine } = this;
-    const trial = (n) => { const x = fx.slice(), p = fp.slice(); leap(x, p, kin.v, scene.dU, dt / n, n); return { x, p }; };
-    let n = raise ? this.steps : 1, coarse = trial(n), d = 0;
-    for (;;) {
-      const better = trial(2 * n);
+    const { fx, fp, fw, v, scene, dt, fine } = this;
+    const trial = (n) => { const x = fx.slice(), p = fp.slice(); leap(x, p, v, scene.dU, dt / n, n); return { x, p }; };
+    const apart = (a, b) => {
       let sum = 0, weight = 0;
       for (let i = 0; i < fw.length; i++) {
-        const a = Math.abs(fw[i]);
-        sum += a * (Math.abs(coarse.x[i] - better.x[i]) * fine.x + Math.abs(coarse.p[i] - better.p[i]) * fine.p);
-        weight += a;
+        const w = Math.abs(fw[i]);
+        sum += w * (Math.abs(a.x[i] - b.x[i]) * fine.x + Math.abs(a.p[i] - b.p[i]) * fine.p);
+        weight += w;
       }
-      d = sum / weight;
-      if (d <= tolerance || 2 * n > MOST_STEPS) break;
-      n *= 2; coarse = better;
+      return sum / weight;
+    };
+    let n = raise ? this.steps : 1, coarse = trial(n), better = trial(2 * n), d = apart(coarse, better);
+    while (d > tolerance && 2 * n <= MOST_STEPS) {
+      const best = trial(4 * n), next = apart(better, best);
+      if (next > STILL * d) break;                             // as engine.js's does: more steps only while they help
+      n *= 2; coarse = better; better = best; d = next;
     }
     this.steps = n;
     this.error = (4 / 3) * d;
@@ -162,16 +194,16 @@ export class Characteristics {
   /** So many pictures on; back, if the number is negative. */
   advance(pictures = 1) {
     if (!pictures) return;
-    const { kin, scene } = this, n = this.steps * Math.abs(pictures), dt = (Math.sign(pictures) * this.dt) / this.steps;
-    leap(this.fx, this.fp, kin.v, scene.dU, dt, n);            // the particles go on
-    leap(this.bx, this.bp, kin.v, scene.dU, -dt, n);           // the picture's points go back
+    const { v, scene } = this, n = this.steps * Math.abs(pictures), dt = (Math.sign(pictures) * this.dt) / this.steps;
+    leap(this.fx, this.fp, v, scene.dU, dt, n);                // the particles go on
+    leap(this.bx, this.bp, v, scene.dU, -dt, n);               // the picture's points go back
     this.k += pictures;
     this.stale = true;
   }
 
   /** The numbers observables.js gives for a lattice, from the ensemble. */
   observe() {
-    const { fx, fp, fw, kin, scene, grid } = this, { x0, x1, p0, p1, Lx, dx, dp } = grid;
+    const { fx, fp, fw, kin, scene, bins: grid } = this, { x0, x1, p0, p1, Lx, dx, dp } = grid;
     const bx = edgeBand(grid.nx) * dx, bp = edgeBand(grid.np) * dp;
     let norm = 0, sx = 0, sp = 0, sxx = 0, spp = 0, sxp = 0, kinetic = 0, potential = 0, atX = 0, atP = 0;
     for (let i = 0; i < fw.length; i++) {
@@ -198,19 +230,19 @@ export class Characteristics {
   fineness() { return { x: 0, p: 0 }; }
 
   /**
-   * The densities on the lattice's places and momenta, from the ensemble.  A particle
-   * that has left the box is not counted, unless the box is a ring, where it has only
-   * gone round.
+   * The densities, from the ensemble, on `bins` places and momenta.  A particle that has
+   * left the box is not counted, unless the box is a ring, where it has only gone round.
    */
-  marginals(rho = new Float64Array(this.grid.nx), eta = new Float64Array(this.grid.np)) {
-    const { fx, fp, fw, grid, scene } = this, { nx, np, x0, p0, dx, dp } = grid;
+  marginals(rho = new Float64Array(this.bins.nx), eta = new Float64Array(this.bins.np)) {
+    const { fx, fp, fw, bins, scene } = this, { nx, np, x0, p0, dx, dp } = bins, ring = scene.wrap;
     rho.fill(0); eta.fill(0);
+    const ix = 1 / dx, ip = 1 / dp;
     for (let i = 0; i < fw.length; i++) {
-      deposit(rho, (fx[i] - x0) / dx, fw[i], nx, scene.wrap);
-      deposit(eta, (fp[i] - p0) / dp, fw[i], np, false);
+      deposit(rho, (fx[i] - x0) * ix, fw[i], nx, ring);
+      deposit(eta, (fp[i] - p0) * ip, fw[i], np, false);
     }
-    for (let i = 0; i < nx; i++) rho[i] /= dx;
-    for (let j = 0; j < np; j++) eta[j] /= dp;
+    for (let i = 0; i < nx; i++) rho[i] *= ix;
+    for (let j = 0; j < np; j++) eta[j] *= ip;
     return { rho, eta };
   }
 }
@@ -224,18 +256,19 @@ export class Characteristics {
  * parts in a hundred.  The spline's ripple is the square of that.
  */
 function deposit(bins, u, w, n, ring) {
-  const a = Math.floor(u), f = u - a, g = 1 - f;
-  const w0 = (g * g * g) / 6, w3 = (f * f * f) / 6;
-  const w1 = (3 * f * f * f - 6 * f * f + 4) / 6, w2 = (3 * g * g * g - 6 * g * g + 4) / 6;
+  let a = Math.floor(u);
+  const f = u - a, g = 1 - f, f2 = f * f, g2 = g * g;
+  const w0 = w * g2 * g * (1 / 6), w3 = w * f2 * f * (1 / 6);
+  const w1 = w * (3 * f2 * f - 6 * f2 + 4) * (1 / 6), w2 = w * (3 * g2 * g - 6 * g2 + 4) * (1 / 6);
+  if (a >= 1 && a + 2 < n) { bins[a - 1] += w0; bins[a] += w1; bins[a + 1] += w2; bins[a + 2] += w3; return; }
   if (ring) {
-    const at = (i) => ((i % n) + n) % n;
-    bins[at(a - 1)] += w * w0; bins[at(a)] += w * w1; bins[at(a + 1)] += w * w2; bins[at(a + 2)] += w * w3;
-  } else if (a >= 1 && a + 2 < n) {
-    bins[a - 1] += w * w0; bins[a] += w * w1; bins[a + 1] += w * w2; bins[a + 2] += w * w3;
-  } else {
-    if (a - 1 >= 0 && a - 1 < n) bins[a - 1] += w * w0;
-    if (a >= 0 && a < n) bins[a] += w * w1;
-    if (a + 1 >= 0 && a + 1 < n) bins[a + 1] += w * w2;
-    if (a + 2 >= 0 && a + 2 < n) bins[a + 2] += w * w3;
+    a = ((a % n) + n) % n;
+    bins[a === 0 ? n - 1 : a - 1] += w0; bins[a] += w1;
+    bins[a + 1 >= n ? a + 1 - n : a + 1] += w2; bins[a + 2 >= n ? a + 2 - n : a + 2] += w3;
+    return;
   }
+  if (a - 1 >= 0 && a - 1 < n) bins[a - 1] += w0;
+  if (a >= 0 && a < n) bins[a] += w1;
+  if (a + 1 >= 0 && a + 1 < n) bins[a + 1] += w2;
+  if (a + 2 >= 0 && a + 2 < n) bins[a + 2] += w3;
 }

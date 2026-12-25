@@ -32,7 +32,7 @@ import { Propagator } from './propagator.js';
 import { make } from './states.js';
 import { observe, marginals, misfit, fineness } from './observables.js';
 import { physical, defaults } from './scenes.js';
-import { Characteristics, TOLERANCE, MOST_STEPS } from './characteristics.js';
+import { Characteristics, TOLERANCE, MOST_STEPS, STILL } from './characteristics.js';
 
 export { TOLERANCE, MOST_STEPS };
 
@@ -48,15 +48,21 @@ export class Engine {
       m: mass, hbar, c: c === null ? Infinity : c, quantum,
     });
     this.dt = this.scene.dt;
-    this.state = state ?? { kind: 'packet', ...this.scene.packet };
-    this.W = make(this.grid, this.state, {
+    this.steps = 1;                  // of the propagator, to a picture
+    this.error = 0;                  // of one picture, as calibrate() last found it
+    this.restart(state ?? { kind: 'packet', ...this.scene.packet });
+  }
+
+  /** From the beginning again with another state: the scene and its tables are kept. */
+  restart(state) {
+    const { hbar, mass } = this.config;
+    this.state = state;
+    this.config.state = state;
+    this.W = make(this.grid, state, {
       hbar, wrap: this.scene.wrap, centre: this.scene.centre, m: mass,
       omega: this.scene.omega ?? 1 / mass,
     });
     this.k = 0;                      // pictures since the beginning; negative before it
-    this.steps = 1;                  // of the propagator, to a picture
-    this.error = 0;                  // of one picture, as calibrate() last found it
-    this.prop.setStep(this.dt);
   }
 
   get t() { return this.k * this.dt; }
@@ -75,12 +81,14 @@ export class Engine {
    * state may have reached steeper ground than it began on.
    */
   calibrate({ tolerance = TOLERANCE, raise = false } = {}) {
-    let n = raise ? this.steps : 1, coarse = this.#trial(n), d = 0;
-    for (;;) {
-      const fine = this.#trial(2 * n);
-      d = misfit(coarse, fine);
-      if (d <= tolerance || 2 * n > MOST_STEPS) break;
-      n *= 2; coarse = fine;
+    let n = raise ? this.steps : 1, coarse = this.#trial(n), fine = this.#trial(2 * n), d = misfit(coarse, fine);
+    while (d > tolerance && 2 * n <= MOST_STEPS) {
+      // More steps are worth taking only while they help.  A difference that does not
+      // fall when the step is halved is not the step's doing (it is what the lattice or
+      // the box's edge has spoilt, and observables.js's watches are there to say so).
+      const finer = this.#trial(4 * n), next = misfit(fine, finer);
+      if (next > STILL * d) break;
+      n *= 2; coarse = fine; fine = finer; d = next;
     }
     this.steps = n;
     this.error = (4 / 3) * d;

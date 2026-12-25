@@ -7,6 +7,6 @@
     "test": "node --test \"*/tests/*.test.js\"",
     "serve": "tools/serve.sh",
     "shot": "node tools/shot.mjs",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs && node tools/check-wigner.mjs"
   }
 }

@@ -1,7 +1,10 @@
 # Physics Simulations: notes for whoever works on it
 
 The site `https://physics.ddns.net`, on van. The repository's root is the site's root: a
-home page that lists the simulators, and one folder per simulator. `emrad/` is the first.
+home page that lists the simulators, and one folder per simulator: `emrad/` (the field of
+a moving charge) and `wigner/` (phase space, classical and quantum). What two simulators
+need is in `shared/`: the frame of a simulator's page (`sim.css`), the languages, the
+themes, the transform, the number formatting, the explanation cards.
 
 ## Rules of the house
 
@@ -12,24 +15,28 @@ home page that lists the simulators, and one folder per simulator. `emrad/` is t
   inline `<style>`, no `style="…"` in markup. Styles go in the CSS files; JavaScript may
   set `element.style`. `tools/shot.mjs` serves the pages under the same policy.
 - **Two languages, always.** Every readable text is in a strings table (`strings.js` for
-  the home page, `emrad/js/strings.js` for the simulator), in English and in Russian, and
-  reaches the page through `shared/i18n.js`. A text added in one language is not done.
+  the home page, `<simulator>/js/strings.js` for a simulator), in English and in Russian,
+  and reaches the page through `shared/i18n.js`. A text added in one language is not done.
 - **Two themes, light by default.** Page colours are the variables at the top of
   `shared/site.css`, with a `[data-theme="dark"]` override; what a simulator draws on a
   canvas or in a shader takes its colours from a palette with an entry for each theme
-  (`emrad/js/render/palette.js`), whose `back` must equal `--bg`. No colour is written
+  (`<simulator>/js/render/palette.js`), whose `back` must equal `--bg`. No colour is written
   anywhere else. `shared/theme-early.js` is the one script that is not a module, so that
   it runs before the first paint. A simulator's card picture comes in both themes:
   `thumb-light.png`, `thumb-dark.png` (how they are made is in `README.md`).
-- **The physics has no DOM in it.** `emrad/js/physics/` is imported by the browser and by
-  Node alike, and every formula in it has a test in `emrad/tests/` against a closed form.
+- **The physics has no DOM in it.** `<simulator>/js/physics/` is imported by the browser
+  and by Node alike, and every formula in it has a test in `<simulator>/tests/` against a
+  closed form.
 - The pages do not load from `file://` (ES modules). Serve them: `tools/serve.sh`.
 
 ## Checking a change
 
     npm test                                             # physics, in Node
-    npm run check                                        # every motion, in headless Chrome
+    npm run check                                        # every motion and scene, in headless Chrome
     node tools/shot.mjs /emrad/ --wait 1500 --shot out/x.png   # then look at the picture
+
+`npm run check` is `tools/check.mjs` (the field simulator) and then `tools/check-wigner.mjs`
+(phase space); either can be run alone.
 
 `npm run check` is the one that catches a shader that has drifted from the JavaScript it
 copies: `emrad/js/render/shaders.js` is `physics/retarded.js` and `physics/field.js` over
@@ -76,6 +83,55 @@ one is of the same moment as sample j of another.
   its own history is noticed without being told (the history's `epoch`).
 - **Far away, reckon from a fixed point, and average over a period.** `physics/farfield.js`
   says why, for each.
+
+## Phase space (`wigner/`)
+
+The Wigner function W(x, p, t) of one particle in one dimension, under quantum mechanics
+(Moyal's equation) and beside it under classical (Liouville's), from one first state. The
+method, the conventions and several tests are those of the author's own research tool,
+`~/python/wignerf` (Python, on graphics cards); that one is only ever read. Hartree atomic
+units inside (`physics/units.js`).
+
+- **The quantum state lives on a lattice that is a torus** (`physics/grid.js`), and moves
+  by a split step that is exact in each half and reversible to rounding
+  (`physics/propagator.js`): a step back is computed, never remembered. Classical and
+  quantum differ there in two tables of rates and nothing else.
+- **The classical pane is not drawn from that lattice** but by characteristics
+  (`physics/characteristics.js`): every point of the picture followed back to where it
+  came from. A classical state winds finer than any lattice within a few periods, and a
+  lattice then shows negative values and drifting energy, which is the one thing this
+  page must not show. The lattice's Liouville stays, for the tests it shares with
+  `wignerf`. The numbers and the two densities of the classical pane come from a second
+  flock, going forward (the ensemble), not from the picture.
+- **Two watches** (`physics/observables.js`, `WATCH`): on the box's edges, and on waves
+  too fine for the lattice. A state that is not held (a free packet, a pendulum's part
+  that goes over the top) spreads without end along the line, and its W then has fringes
+  finer than any lattice: a scene where nothing holds the particle is `open`, and is over
+  when its packet comes to the box's end.
+- **A box is fitted to its well and packet** (`fit` in `physics/scenes.js`), out to five of
+  the packet's widths. Cut closer, it leaks: the outskirts of a packet ride orbits a good
+  deal larger than its middle does.
+- **Nothing is ever thrown away from the quantum state**, so that time reverses exactly.
+  Putting W to nothing deep inside walls, where ψ is nothing, was tried: it made the
+  Morse well a few times truer and broke the reversal, and was taken out
+  (`physics/propagator.js` says so too). The Morse well is the least true of the scenes,
+  to a few parts in a thousand after its sixteen periods: a millionth of its packet gets
+  free and comes back round the box's edge.
+- **How many steps a picture takes is settled by halving** (`calibrate`), and more are
+  taken only while they help: a difference that halving the step does not shrink is the
+  lattice's or the edge's doing, and steps do not mend it.
+- **An engine runs in a worker, one to a pane** (`runner.js`, `worker.js`).
+  `physics/service.js` is the worker without the worker, so that Node tests it and a page
+  without workers runs it (`?worker=0`). The page shows of each pane the picture of the
+  same moment, and never asks for more pictures ahead than it keeps, or the ones between
+  are lost. `window.wigner.selftest()` makes the picture on the page's own thread and
+  compares: they must be equal, not close.
+- **A scene is written for an electron**, and serves any mass by a law of scaling
+  (`physical()` in `scenes.js`): the potential weaker by the mass, time slower by it.
+- **The test's Schrödinger equation keeps ψ on a wider line than the box**
+  (`tests/schrodinger.js`): ψ falls off as the square root of W does, and a box that
+  holds W to a millionth holds ψ to a thousandth.
+- A slider's name is its name in the address here too, and a test keeps the names apart.
 
 `shot.mjs` exits 1 if the page logged an error. Its header lists what it can do (drag,
 click, keys, evaluate an expression). `out/` is not committed.

@@ -225,11 +225,11 @@ export function clampParam(id, name, value) {
  * { U, dU, diff, dt, period, omega } in place of { u, du, diff, dt, period, omega }.
  */
 export function physical(id, params = defaults(id), m = 1) {
-  const scene = SCENES[id], s = scene.make(params);
+  const scene = SCENES[id], s = scene.make(params), one = m === 1;
   return {
     id, wrap: Boolean(scene.wrap), open: Boolean(scene.open), box: s.box, packet: s.packet, centre: s.centre ?? 0,
-    U: (x) => s.u(x) / m, dU: (x) => s.du(x) / m,
-    diff: s.diff ? (x, d) => s.diff(x, d) / m : null,
+    U: one ? s.u : (x) => s.u(x) / m, dU: one ? s.du : (x) => s.du(x) / m,
+    diff: !s.diff ? null : one ? s.diff : (x, d) => s.diff(x, d) / m,
     dt: s.dt * m, period: s.period * m,
     omega: s.omega === undefined ? undefined : s.omega / m,
   };

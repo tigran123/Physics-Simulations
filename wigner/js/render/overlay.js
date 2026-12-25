@@ -1,0 +1,211 @@
+// Everything drawn over and around the coloured plane: the axes with their numbers, the
+// two densities, the well the particle is in, the mark where the packet is put, and the
+// words.  A 2D canvas the size of the window, over the plane's own (plane.js).
+
+import { PALETTE } from './palette.js';
+import { ticks } from './pane.js';
+import { scales } from '../physics/units.js';
+import { prefixFor } from '../../../shared/format.js';
+
+const FONT = '12px system-ui, sans-serif', BOLD = '600 13px system-ui, sans-serif', SMALL = '11px system-ui, sans-serif';
+
+/**
+ * How an axis is numbered: values of the plane times `factor` are what is written, in
+ * the unit `name`.  In atomic units the numbers are the plane's own; otherwise the unit
+ * gets the metric prefix that suits the box (pm, keV/c).
+ */
+export function axisUnit(system, quantity, reach, t, lang) {
+  const s = scales(system), unit = t(`unit.${s.units[quantity]}`);
+  if (!s.prefix) return { factor: 1, name: unit };
+  const { factor, prefix } = prefixFor(reach * s[quantity], lang);
+  return { factor: s[quantity] / factor, name: prefix + unit };
+}
+
+export class Overlay {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.W = 1; this.H = 1; this.dpr = 1;
+  }
+
+  resize(W, H, dpr) {
+    this.W = W; this.H = H; this.dpr = dpr;
+    this.canvas.width = Math.round(W * dpr);
+    this.canvas.height = Math.round(H * dpr);
+  }
+
+  /**
+   * sim: { theme, lang, t, units, bare, world, mass, state, shown, dragging,
+   *        panes: [{ id, pane, picture, note }], tops: { rho, eta, energy } }
+   */
+  draw(sim) {
+    const ctx = this.ctx;
+    this.c = PALETTE[sim.theme];
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.W, this.H);
+    ctx.lineJoin = 'round';
+    for (const view of sim.panes) {
+      const { pane } = view;
+      if (!sim.bare) {
+        this.grid(pane, sim);
+        this.name(view, sim);
+        if (view.picture) { this.above(view, sim); this.beside(view, sim); }
+      }
+      this.frame(pane);
+      if (!sim.bare && (sim.shown === 0 || sim.dragging)) this.handle(pane, sim);
+      if (!sim.bare && view.note) this.note(pane, sim.t(`note.${view.note}`));
+    }
+  }
+
+  frame(pane) {
+    const { ctx, c } = this, r = pane.plot;
+    ctx.strokeStyle = c.frame; ctx.lineWidth = 1;
+    ctx.strokeRect(r.x - 0.5, r.y - 0.5, r.w + 1, r.h + 1);
+  }
+
+  /** The lines of round x and round p across the plane, and their numbers outside it. */
+  grid(pane, sim) {
+    const { ctx, c } = this, r = pane.plot, { box } = pane;
+    const ux = axisUnit(sim.units, 'length', Math.max(Math.abs(box.x[0]), Math.abs(box.x[1])), sim.t, sim.lang);
+    const up = axisUnit(sim.units, 'momentum', Math.max(Math.abs(box.p[0]), Math.abs(box.p[1])), sim.t, sim.lang);
+    const write = (v) => Number(v.toPrecision(6)).toLocaleString(sim.lang, { useGrouping: false }).replace('-', '−');
+    ctx.font = FONT; ctx.fillStyle = c.note; ctx.lineWidth = 1;
+    // x: numbers under the plane.
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const xs = ticks(box.x[0] * ux.factor, box.x[1] * ux.factor, Math.max(3, Math.round(r.w / 70)));
+    for (const v of xs) {
+      const sx = Math.round(pane.sx(v / ux.factor)) + 0.5;
+      if (sx < r.x + 1 || sx > r.x + r.w - 1) continue;
+      ctx.strokeStyle = v === 0 ? c.zero : c.grid;
+      ctx.beginPath(); ctx.moveTo(sx, r.y); ctx.lineTo(sx, r.y + r.h); ctx.stroke();
+      ctx.fillText(write(v), sx, r.y + r.h + 5);
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = c.ink;
+    ctx.fillText(`x, ${ux.name}`, r.x + r.w, r.y + r.h + 21);
+    // p: numbers to the left of it.
+    ctx.fillStyle = c.note; ctx.textBaseline = 'middle';
+    const ps = ticks(box.p[0] * up.factor, box.p[1] * up.factor, Math.max(3, Math.round(r.h / 60)));
+    for (const v of ps) {
+      const sy = Math.round(pane.sy(v / up.factor)) + 0.5;
+      if (sy < r.y + 1 || sy > r.y + r.h - 1) continue;
+      ctx.strokeStyle = v === 0 ? c.zero : c.grid;
+      ctx.beginPath(); ctx.moveTo(r.x, sy); ctx.lineTo(r.x + r.w, sy); ctx.stroke();
+      ctx.fillText(write(v), r.x - 6, sy);
+    }
+    ctx.fillStyle = c.ink;
+    if (pane.narrow) {
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(`p, ${up.name}`, r.x + 4, r.y + 3);
+    } else {
+      ctx.save();
+      ctx.translate(pane.rect.x + 11, r.y); ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillText(`p, ${up.name}`, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  name(view, sim) {
+    const { ctx, c } = this, r = view.pane.above;
+    ctx.font = BOLD; ctx.fillStyle = c.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(sim.t(`pane.${view.id}`), r.x, r.y - 7);
+  }
+
+  /** The density in x, standing on the plane's upper side, with the well drawn over it. */
+  above(view, sim) {
+    const { ctx, c } = this, { pane, picture } = view, r = pane.above, { box } = pane, n = picture.rho.length;
+    if (r.h < 8) return;
+    const base = r.y + r.h, top = sim.tops.rho;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h + 1); ctx.clip();
+    // The density.
+    const dx = (box.x[1] - box.x[0]) / n;
+    ctx.beginPath();
+    ctx.moveTo(r.x, base);
+    for (let i = 0; i <= n; i++) {
+      // Past the last place is the first again on a ring, and nothing otherwise.
+      const v = i < n ? picture.rho[i] : sim.world.wrap ? picture.rho[0] : 0;
+      ctx.lineTo(pane.sx(box.x[0] + i * dx), base - (Math.max(0, v) / top) * (r.h - 2));
+    }
+    ctx.lineTo(r.x + r.w, base);
+    ctx.closePath();
+    ctx.fillStyle = c.densityFill; ctx.fill();
+    ctx.strokeStyle = c.density; ctx.lineWidth = 1.5; ctx.stroke();
+    // The well: from its floor to two and a half times as high as the state began, so
+    // that the state's own energy is drawn two fifths of the way up; or to the well's
+    // top, if that is lower.
+    const U = sim.world.U;
+    let lo = Infinity, most = -Infinity;
+    for (let s = 0; s <= 64; s++) { const u = U(box.x[0] + ((box.x[1] - box.x[0]) * s) / 64); lo = Math.min(lo, u); most = Math.max(most, u); }
+    const hi = Math.min(most, lo + 2.5 * Math.max(sim.tops.energy - lo, 0));
+    if (hi - lo > 1e-9 * (1 + Math.abs(hi))) {
+      const y = (u) => base - 1 - ((u - lo) / (hi - lo)) * (r.h - 4);
+      ctx.beginPath();
+      for (let s = 0; s <= r.w; s += 2) { const u = U(pane.wx(r.x + s)); if (s) ctx.lineTo(r.x + s, y(u)); else ctx.moveTo(r.x + s, y(u)); }
+      ctx.strokeStyle = c.well; ctx.lineWidth = 1.25; ctx.stroke();
+      const E = picture.obs.energy;
+      if (E > lo && E < hi) {
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(r.x, Math.round(y(E)) + 0.5); ctx.lineTo(r.x + r.w, Math.round(y(E)) + 0.5);
+        ctx.strokeStyle = c.energy; ctx.lineWidth = 1; ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = c.frame; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(r.x, base + 0.5); ctx.lineTo(r.x + r.w, base + 0.5); ctx.stroke();
+    if (r.h < 50) return;                                  // a strip so low has no room for its name
+    ctx.font = SMALL; ctx.fillStyle = c.note; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(sim.t('strip.x'), r.x + r.w - 3, r.y + 1);
+  }
+
+  /** The density in p, standing on the plane's right side. */
+  beside(view, sim) {
+    const { ctx, c } = this, { pane, picture } = view, r = pane.beside, { box } = pane, n = picture.eta.length;
+    if (r.w < 8) return;
+    const top = sim.tops.eta, dp = (box.p[1] - box.p[0]) / n;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.x - 1, r.y, r.w + 1, r.h); ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(r.x, r.y + r.h);
+    for (let j = 0; j < n; j++) ctx.lineTo(r.x + (Math.max(0, picture.eta[j]) / top) * (r.w - 2), pane.sy(box.p[0] + j * dp));
+    ctx.lineTo(r.x, r.y);
+    ctx.closePath();
+    ctx.fillStyle = c.densityFill; ctx.fill();
+    ctx.strokeStyle = c.density; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = c.frame; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(r.x - 0.5, r.y); ctx.lineTo(r.x - 0.5, r.y + r.h); ctx.stroke();
+    if (r.w < 50) return;
+    ctx.font = SMALL; ctx.fillStyle = c.note; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    ctx.fillText(sim.t('strip.p'), r.x + r.w - 2, r.y + r.h - 2);
+  }
+
+  /** Where the packet is put: a ring, and a smaller one at its mirror image when there are two. */
+  handle(pane, sim) {
+    const { ctx, c } = this, s = sim.state;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(pane.plot.x, pane.plot.y, pane.plot.w, pane.plot.h); ctx.clip();
+    const ring = (x, p, radius) => {
+      const sx = pane.sx(x), sy = pane.sy(p);
+      ctx.beginPath(); ctx.arc(sx, sy, radius, 0, 2 * Math.PI);
+      ctx.strokeStyle = c.handleEdge; ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = c.handle; ctx.lineWidth = 1.75; ctx.stroke();
+    };
+    if (s.kind === 'cat' || s.kind === 'mixture') ring(2 * sim.world.centre - s.x0, -s.p0, 5);
+    ring(s.x0, s.p0, 8);
+    ctx.restore();
+  }
+
+  /** A warning, inside the plane at its lower left. */
+  note(pane, text) {
+    const { ctx, c } = this, r = pane.plot;
+    ctx.font = FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    const w = Math.min(ctx.measureText(text).width, r.w - 20);
+    ctx.fillStyle = `rgba(${c.back.map((v) => Math.round(255 * v)).join(', ')}, 0.82)`;
+    ctx.fillRect(r.x + 6, r.y + r.h - 28, w + 12, 21);
+    ctx.fillStyle = c.warn;
+    ctx.fillText(text, r.x + 12, r.y + r.h - 13, r.w - 20);
+  }
+}

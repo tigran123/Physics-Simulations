@@ -7,6 +7,7 @@ to install, no build step, and nothing loaded from other sites. English and Russ
 | Simulator | What it shows |
 |---|---|
 | [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units. Several charges too, their fields added: a dipole to pull about, Hertz's dipole shedding loops of field, a pair that parts and meets, a row of sources that makes a beam, a ring that hardly radiates. And beside it, on request, a finger moving the same way on water of a chosen depth: the analogy, and where it fails |
+| [`wigner/`](wigner/) | Phase space, classical and quantum: the Wigner function of a particle carried by quantum mechanics and, beside it, by classical mechanics from the same beginning. Eight scenes (free, a harmonic and a quartic well, a double well, a pendulum, a hill, a Morse well, a free relativistic packet); packets, cat states, mixtures and levels to begin from; time run forward and back; atomic or SI units. The quantum state is computed on a lattice by the split-operator method of Cabrera, Bondar, Jacobs and Rabitz, the classical one by following every point of the picture back along its trajectory |
 
 ## Running it here
 
@@ -17,8 +18,8 @@ needed. Any static one does:
 
 ## Tests
 
-    npm test                  # the physics, in Node: node --test "emrad/tests/*.test.js"
-    npm run check             # the pages, in headless Chrome: node tools/check.mjs
+    npm test                  # the physics, in Node: node --test "*/tests/*.test.js"
+    npm run check             # the pages, in headless Chrome: tools/check.mjs, then tools/check-wigner.mjs
     node tools/shot.mjs /emrad/ --wait 1500 --shot out/emrad.png
 
 `npm run check` loads every motion of the simulator, fails on anything a page logs as an
@@ -28,6 +29,12 @@ axis are drawn from, the pond; and lines followed through the card's grid of the
 with lines followed through the exact field. `tools/shot.mjs` opens one page, can drag the mouse
 over it and save a screenshot. Both need Node 22 or later and an installed Chrome, and
 nothing else.
+
+For the phase-space simulator the tests go to the physics by two roads: closed forms (a
+coherent state's return, the transparency of a 1/cosh² hill, the revival time of a Morse
+packet, the Wigner functions of cat states), and an independent solution of the
+Schrödinger equation whose Wigner transform the lattice must reproduce, step for step.
+Its check compares the picture a worker sends with the same picture made on the page.
 
 ## The pictures on the home page
 
@@ -40,7 +47,16 @@ there are two pictures, taken from the running page (`bare=1` leaves the control
         --size 720x450 --wait 2200 --shot emrad/thumb-$theme.png
     done
 
-Take them again when the look of the simulator changes.
+And for the phase-space simulator (`at` is the picture to stop at, `zoom` shows the
+middle of the box closer):
+
+    for theme in light dark; do
+      CHROME_FLAGS=--use-angle=gl-egl node tools/shot.mjs \
+        "/wigner/?scene=quartic&bare=1&zoom=1.6&at=420&theme=$theme" \
+        --size 720x450 --wait 7000 --shot wigner/thumb-$theme.png
+    done
+
+Take them again when the look of a simulator changes.
 
 ## Deploying
 

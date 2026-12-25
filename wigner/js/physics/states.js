@@ -33,10 +33,14 @@ export const minimalSp = (sx, hbar = 1) => hbar / (2 * sx);
 /** How many widths out from its middle a Gaussian is taken to reach: e^(−21) of its top. */
 const REACH = 6.5;
 
-/** exp(−(x − x0)²/2σx² − (p − p0)²/2σp²)/(2πσxσp). */
+/**
+ * exp(−(x − x0)²/2σx² − (p − p0)²/2σp²)/(2πσxσp).  Nine and a half widths out, where it
+ * is e^(−45) of its top, it is called nothing and the exponential not taken: most points
+ * asked about are further off than that.
+ */
 function gauss(x0, p0, sx, sp) {
   const a = 1 / (2 * sx * sx), b = 1 / (2 * sp * sp), norm = 1 / (2 * Math.PI * sx * sp);
-  return (x, p) => norm * Math.exp(-a * (x - x0) * (x - x0) - b * (p - p0) * (p - p0));
+  return (x, p) => { const q = a * (x - x0) * (x - x0) + b * (p - p0) * (p - p0); return q > 45 ? 0 : norm * Math.exp(-q); };
 }
 
 /** The widths a packet is given: σp is never less than the uncertainty relation allows. */

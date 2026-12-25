@@ -35,6 +35,13 @@
 //     nothing there.
 //   * A step back is the same step with the multipliers conjugated, and undoes a step
 //     forward to rounding: the past is computed, not remembered.
+//
+// One thing not done, though it was tried.  W(x, θ) is ψ*(x + ½ħθ)·ψ(x − ½ħθ), and ψ is
+// nothing deep inside a wall; so the parts of W that would need the particle there could
+// be put to nothing at each step, and they hold only what rounding and the box's edges
+// have left in them.  It made the Morse well a few times truer and the others hardly at
+// all, and a step back no longer undid a step forward: what is put to nothing stays
+// nothing.  Exact reversal was kept instead.
 
 import { FFT } from '../../../shared/fft.js';
 
