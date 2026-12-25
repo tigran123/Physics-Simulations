@@ -7,9 +7,13 @@
 body.grabbing #draw { cursor: grabbing; }
 
 /* The numbers stand in two columns, one to a mechanics, and their unit in a third.  A
-   column keeps its width whatever is in it: a panel does not jump as the numbers run. */
+   column keeps its width whatever is in it: a panel does not jump as the numbers run.
+   Each is as wide as the widest thing it ever holds and a few pixels more (a total of
+   1−2×10⁻¹⁰ is 70 px, keV/c is 32), and the names have the rest: the longest of them, in
+   Russian, is 113 px, and with wider columns of numbers four names were cut short.  The
+   panel is no wider for it: its room is the planes'. */
 .panel.physics { width: 22rem; }
-.heads, .readouts.two > div { display: grid; grid-template-columns: minmax(0, 1fr) 5.1rem 5.1rem 2.9rem; gap: 0 0.35rem; align-items: baseline; }
+.heads, .readouts.two > div { display: grid; grid-template-columns: minmax(0, 1fr) 4.6rem 4.6rem 2.2rem; gap: 0 0.35rem; align-items: baseline; }
 .heads { margin: 0 0 0.15rem; font-size: 0.72rem; color: var(--muted); }
 .heads span + span { text-align: right; }
 /* (One height of line for all of a row, or a row with a unit in it stands taller than one without.) */
