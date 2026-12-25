@@ -1,13 +1,19 @@
 // Two small plots against time in the Full view: where the particle is on the average,
-// by each mechanics, and how much of the quantum W is below nothing.  They keep the
+// by each mechanics, and the negativity of the quantum W (how much of it is below nothing).  They keep the
 // numbers of every picture the engines have made since the scene began (a picture gone
 // back over is not kept twice), so that a revival or a tunnelling to and fro is there to
 // be seen whole.
+//
+// Each has a few round values marked at its right side, in small figures: the right,
+// because a line that has reached the edge ends there, and that is where it is read.
+// The figures stand outside the plot, in a margin no wider than they are.
 
 import { PALETTE } from '../render/palette.js';
+import { ticks } from '../render/pane.js';
+import { axisUnit } from '../render/overlay.js';
 
 const $ = (id) => document.getElementById(id);
-const FONT = '11px system-ui, sans-serif';
+const FONT = '11px system-ui, sans-serif', FIGURES = '9px system-ui, sans-serif';
 
 /** Numbers kept by picture, for pictures before the beginning as well as after it. */
 class Track {
@@ -54,26 +60,42 @@ export class Plots {
     const { x } = sim.world.box, least = 0.1 * (x[1] - x[0]);
     if (!(hi >= lo)) { lo = x[0]; hi = x[1]; }
     const mid = (lo + hi) / 2, half = Math.max(0.55 * (hi - lo), least / 2);
-    this.draw($('plot-x'), [[this.xc, 'classicalLine'], [this.xq, 'quantumLine']], mid - half, mid + half, true);
-    this.draw($('plot-neg'), [[this.neg, 'quantumLine']], 0, this.top, false);
+    // The position in the units chosen, as the planes' own axes have it; the negativity is a bare number.
+    const length = axisUnit(sim.units, 'length', Math.max(Math.abs(x[0]), Math.abs(x[1])), sim.t, sim.lang);
+    this.draw($('plot-x'), [[this.xc, 'classicalLine'], [this.xq, 'quantumLine']], mid - half, mid + half, true, length);
+    this.draw($('plot-neg'), [[this.neg, 'quantumLine']], 0, this.top, false, { factor: 1, name: '' });
   }
 
-  draw(canvas, tracks, lo, hi, zero) {
+  draw(canvas, tracks, lo, hi, zero, unit) {
     const { sim } = this, c = PALETTE[sim.theme], dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w || !h) return;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    const W = canvas.clientWidth, h = canvas.clientHeight;
+    if (!W || !h) return;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(h * dpr); }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    ctx.clearRect(0, 0, W, h);
+    // The round values to mark, and their figures: none so near the top or the bottom that its figure would be cut.
+    // The topmost says the unit.
+    const write = (v) => Number(v.toPrecision(6)).toLocaleString(sim.lang, { useGrouping: false }).replace('-', '−');
+    const marks = ticks(lo * unit.factor, hi * unit.factor, 3).map((v) => ({ v: v / unit.factor, text: write(v) }))
+      .filter((m) => { const y = h - 1 - ((m.v - lo) / (hi - lo)) * (h - 2); return y > 6 && y < h - 6; });
+    if (marks.length && unit.name) marks[marks.length - 1].text += ` ${unit.name}`;
+    ctx.font = FIGURES;
+    const margin = marks.length ? Math.ceil(Math.max(...marks.map((m) => ctx.measureText(m.text).width))) + 7 : 0, w = W - margin;
     const main = tracks[tracks.length - 1][0];
     // Time runs across: from the first picture kept to the last, and never less than two swings' worth.
     const from = main.any ? main.from : 0, to = Math.max(main.any ? main.to : 0, from + 256);
     const sx = (k) => 1 + ((k - from) / (to - from)) * (w - 2), sy = (v) => h - 1 - ((v - lo) / (hi - lo)) * (h - 2);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = c.grid;
-    for (let i = 1; i < 4; i++) { const y = Math.round((h * i) / 4) + 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-    if (zero && lo < 0 && hi > 0) { ctx.strokeStyle = c.zero; const y = Math.round(sy(0)) + 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const m of marks) {
+      const y = Math.round(sy(m.v)) + 0.5;
+      ctx.strokeStyle = zero && m.v === 0 ? c.zero : c.grid;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.strokeStyle = c.frame;
+      ctx.beginPath(); ctx.moveTo(w, y); ctx.lineTo(w + 3, y); ctx.stroke();
+      ctx.fillStyle = c.note; ctx.fillText(m.text, w + 5, y);
+    }
     ctx.strokeStyle = c.frame; ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
     // The moment shown.
     if (sim.shown >= from && sim.shown <= to) { ctx.strokeStyle = c.zero; const x = Math.round(sx(sim.shown)) + 0.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
@@ -96,6 +118,7 @@ export class Plots {
       ctx.font = FONT; ctx.textBaseline = 'top';
       ctx.textAlign = 'left'; ctx.fillStyle = c.quantumLine; ctx.fillText(sim.t('col.quantum'), 5, 4);
       ctx.textAlign = 'right'; ctx.fillStyle = c.classicalLine; ctx.fillText(sim.t('col.classical'), w - 5, 4);
+      ctx.textAlign = 'left';
     }
   }
 }

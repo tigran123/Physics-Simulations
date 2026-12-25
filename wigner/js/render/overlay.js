@@ -153,6 +153,11 @@ export class Overlay {
         ctx.beginPath(); ctx.moveTo(r.x, Math.round(y(E)) + 0.5); ctx.lineTo(r.x + r.w, Math.round(y(E)) + 0.5);
         ctx.strokeStyle = c.energy; ctx.lineWidth = 1; ctx.stroke();
         ctx.setLineDash([]);
+        // Its name, as the table of numbers has it, at its right end and in its colour: over the line, or
+        // under it where the line is so high that the strip's own name is in the way.
+        const at = Math.round(y(E)), over = at - 16 > r.y + 14;
+        ctx.font = SMALL; ctx.fillStyle = c.energy; ctx.textAlign = 'right'; ctx.textBaseline = over ? 'bottom' : 'top';
+        ctx.fillText(sim.t('strip.energy'), r.x + r.w - 3, over ? at - 2 : at + 3);
       }
     }
     ctx.restore();

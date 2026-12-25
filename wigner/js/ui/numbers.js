@@ -48,6 +48,8 @@ export class Numbers {
   refresh() {
     const { sim } = this;
     for (const b of $('units').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.units === sim.units));
+    // What a₀ and the rest are is said where the axes are read, while the axes are in them.
+    $('units-note').hidden = sim.units !== 'atomic';
     $('show-tips').checked = sim.tips;
     this.frame = 0;
     this.update();
