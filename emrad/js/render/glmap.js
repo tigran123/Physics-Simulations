@@ -9,14 +9,14 @@
 // Cheap for one charge on any machine.  For several it is drawn in two passes: the field
 // into a picture of its own, a point to a CSS pixel or, where frames are slow and it
 // helps, to more; and the screen from that picture, the lines at the screen's own pixels
-// whatever the picture's (SCREEN in shaders.js).  How coarse is settled by Pace (pace.js),
+// whatever the picture's (SCREEN in shaders.js).  How coarse is settled by Pace (shared/pace.js),
 // for that picture and for the integral's grid alike.  The history integral, used while the charge is or lately was faster than
 // light in the medium, costs many times more for each pixel and gives a field that is
 // smooth over a few pixels anyway, so it is drawn on a coarser grid and stretched; how
 // coarse is settled by how long the frames take.
 
 import { VERTEX, EXACT, INTEGRAL, SCREEN } from './shaders.js';
-import { Pace } from './pace.js';
+import { Pace } from '../../../shared/pace.js';
 import { fieldSum, fieldIntegralSum } from '../physics/field.js';
 import { flux, fluxStep } from '../physics/flux.js';
 import { MAX_CHARGES } from '../physics/presets.js';
@@ -281,7 +281,7 @@ export class FieldMap {
 
   /**
    * Told how long the last frame took, in milliseconds: the grid in use is made coarser
-   * if frames are slow and that helps, and finer again when there is time (pace.js).
+   * if frames are slow and that helps, and finer again when there is time (shared/pace.js).
    * One charge's exact field is never made coarser: it costs too little to be the reason.
    */
   tune(ms) {

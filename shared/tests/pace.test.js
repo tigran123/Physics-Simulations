@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Pace } from '../js/render/pace.js';
+import { Pace } from '../pace.js';
 
 /** Runs a pace for `frames` frames; `cost(level)` is how long a frame takes at a level.  Returns the levels it was at. */
 function run(pace, frames, cost) {

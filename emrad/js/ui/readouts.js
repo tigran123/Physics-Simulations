@@ -4,7 +4,7 @@
 import { scales, kineticEV, momentumEV, forcePerMass, PARTICLES, SCALE_MIN, SCALE_MAX } from '../physics/units.js';
 import { radiatedPower } from '../physics/field.js';
 import { powers, Running } from '../physics/farfield.js';
-import { sig, sci, quantity } from './format.js';
+import { sig, sci, quantity } from '../../../shared/format.js';
 import { showFormulae } from './formulas.js';
 import { Polar } from './polar.js';
 
@@ -35,7 +35,7 @@ export class PhysicsPanel {
       const row = document.createElement('div');
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       // A row is one line, always.  A name too long for what its number leaves it is cut
-      // short there.  Each name has an explanation (ui/tips.js), headed by the name in full.
+      // short there.  Each name has an explanation (shared/tips.js), headed by the name in full.
       dt.dataset.i18n = `readout.${key}`;
       dt.dataset.tip = `tip.${key}`;
       row.append(dt, dd);

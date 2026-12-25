@@ -1,4 +1,4 @@
-// The pond on the graphics card: physics/water.js and physics/fft.js over again in GLSL.
+// The pond on the graphics card: physics/water.js and shared/fft.js over again in GLSL.
 // PondMap.selftest() runs the same short script through both and compares the surfaces,
 // and `npm run check` runs that; a change to either side is not done until it passes.
 //

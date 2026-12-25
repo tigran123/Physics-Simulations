@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scales, kineticEV, momentumEV, forcePerMass, C, E_CHARGE, K_COULOMB, PARTICLES } from '../js/physics/units.js';
 import { radiatedPower } from '../js/physics/field.js';
-import { sig, sci, quantity } from '../js/ui/format.js';
+import { sig, sci, quantity } from '../../shared/format.js';
 
 const close = (a, b, rel, what) => assert.ok(Math.abs(a - b) <= rel * Math.abs(b), `${what}: ${a} vs ${b}`);
 const BOHR = 5.29177210903e-11;

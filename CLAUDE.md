@@ -41,7 +41,7 @@ In the shader, never differentiate a position:
 `between()` has the story).
 
 The pond beside the field is a third such pair: `render/pondshaders.js` is
-`physics/water.js` and `physics/fft.js` in GLSL, and `PondMap.selftest()` runs one script
+`physics/water.js` and `shared/fft.js` in GLSL, and `PondMap.selftest()` runs one script
 through both and compares the surfaces; the check runs it whichever of the two the page
 has chosen to keep its pond in. And in those shaders, never take a sine, a cosine or an
 exponential: they come from JavaScript in a small texture. A card's own sine may be good
@@ -67,7 +67,7 @@ one is of the same moment as sample j of another.
   which may be coarse, and the screen from that picture, lines at the screen's own
   pixels (`SCREEN` in `render/shaders.js`). Lines are never drawn coarser than the screen.
 - **Coarser only where it helps.** Whatever makes a picture coarser when frames are slow
-  goes by `render/pace.js`: a trial, undone if the frames got no shorter. A page knows how
+  goes by `shared/pace.js`: a trial, undone if the frames got no shorter. A page knows how
   long a frame took, not why.
 - **A slider's name is its name in the address**, where `count` is taken (the number of
   lines). A test keeps the names apart.

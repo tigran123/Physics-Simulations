@@ -4,7 +4,7 @@
   "description": "physics.ddns.net: interactive physics simulations. Static pages, no dependencies.",
   "type": "module",
   "scripts": {
-    "test": "node --test \"emrad/tests/*.test.js\"",
+    "test": "node --test \"*/tests/*.test.js\"",
     "serve": "tools/serve.sh",
     "shot": "node tools/shot.mjs",
     "check": "node tools/check.mjs"

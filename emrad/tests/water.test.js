@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FFT, FFT2 } from '../js/physics/fft.js';
+import { FFT, FFT2 } from '../../shared/fft.js';
 import { WATER, SQUARES, omega2, phaseSpeed, groupSpeed, decayRate, slowestWave, waterSeconds, regime, propagator, Pond } from '../js/physics/water.js';
 
 const close = (a, b, rel, what) => assert.ok(Math.abs(a - b) <= rel * Math.abs(b), `${what}: ${a} against ${b}`);

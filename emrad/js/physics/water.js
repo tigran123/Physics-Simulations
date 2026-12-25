@@ -11,11 +11,11 @@
 //     γ  = 2 ν k²                          what viscosity takes, small
 //
 // with p the same component of whatever presses on the surface.  So the pond is a grid
-// of such components, each advanced exactly, and a transform (fft.js) to look at it.
+// of such components, each advanced exactly, and a transform (shared/fft.js) to look at it.
 //
 // What this leaves out is everything that makes a wave steep: no breaking, no solitons.
 
-import { FFT2 } from './fft.js';
+import { FFT2 } from '../../../shared/fft.js';
 
 /** Clean water at 20 °C: g in cm/s², surface tension in dyn/cm, density in g/cm³, kinematic viscosity in cm²/s. */
 export const WATER = { g: 981, sigma: 72.8, rho: 1, nu: 0.01 };
