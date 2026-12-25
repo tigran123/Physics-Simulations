@@ -1,0 +1,108 @@
+// One Wigner function under one mechanics: a scene, a state to begin from, and what
+// carries it.  The page runs one of these in a worker for each pane, and the tests run
+// them in Node.
+//
+// Three carriers, one face (W, t, calibrate, advance, observe, marginals, fineness):
+//
+//   quantum             Moyal's equation on the lattice (propagator.js): `Engine`.
+//   classical           Liouville's theorem, point by point (characteristics.js).
+//   classical, lattice  Liouville's equation on the lattice, by the same program as the
+//                       quantum with the classical rates: an `Engine` too.  Good for as
+//                       long as the state stays coarser than the lattice, and kept for
+//                       comparing the two mechanics as one program runs them.
+//
+// `create(description)` gives the one a description asks for.
+//
+// Time goes in pictures: a scene says how far apart they are (scenes.js), and a picture
+// is one or more steps of the propagator.  How many is found by trying: a picture taken
+// in n steps is compared with the same taken in 2n, and n is doubled until they agree.
+// The method's error falls fourfold when the step is halved, so the difference between n
+// and 2n is three quarters of n's own error, and can be shown as such.
+//
+// A description is plain data, so that it can be handed to a worker:
+//
+//   { scene, params, mass, hbar, c, quantum, lattice, n, state }
+//
+// `mass` in electron masses; `hbar` 1 unless Planck's constant is being scaled; `c` the
+// speed of light for the energy √(p²c² + m²c⁴), or null for p²/2m; `n` the lattice's
+// side; `state` as states.js's wigner() takes it, or absent for the scene's own packet.
+
+import { Grid } from './grid.js';
+import { Propagator } from './propagator.js';
+import { make } from './states.js';
+import { observe, marginals, misfit, fineness } from './observables.js';
+import { physical, defaults } from './scenes.js';
+import { Characteristics, TOLERANCE, MOST_STEPS } from './characteristics.js';
+
+export { TOLERANCE, MOST_STEPS };
+
+export class Engine {
+  constructor(config) {
+    const { scene, params = defaults(scene), mass = 1, hbar = 1, c = null, quantum = true, n = 256, state = null } = config;
+    this.config = { scene, params, mass, hbar, c, quantum, n, state };
+    this.scene = physical(scene, params, mass);
+    this.grid = new Grid({ x: this.scene.box.x, p: this.scene.box.p, nx: n });
+    this.hbar = hbar;
+    this.prop = new Propagator(this.grid, {
+      U: this.scene.U, dU: this.scene.dU, diff: this.scene.diff,
+      m: mass, hbar, c: c === null ? Infinity : c, quantum,
+    });
+    this.dt = this.scene.dt;
+    this.state = state ?? { kind: 'packet', ...this.scene.packet };
+    this.W = make(this.grid, this.state, {
+      hbar, wrap: this.scene.wrap, centre: this.scene.centre, m: mass,
+      omega: this.scene.omega ?? 1 / mass,
+    });
+    this.k = 0;                      // pictures since the beginning; negative before it
+    this.steps = 1;                  // of the propagator, to a picture
+    this.error = 0;                  // of one picture, as calibrate() last found it
+    this.prop.setStep(this.dt);
+  }
+
+  get t() { return this.k * this.dt; }
+
+  /** The state one picture on, taken in n steps, without touching the state. */
+  #trial(n) {
+    const W = this.W.slice();
+    this.prop.setStep(this.dt / n);
+    this.prop.step(W, n);
+    return W;
+  }
+
+  /**
+   * Settles how many steps a picture takes, from the state as it stands.  With `raise`
+   * the number is never brought down: for looking again in the middle of a run, where a
+   * state may have reached steeper ground than it began on.
+   */
+  calibrate({ tolerance = TOLERANCE, raise = false } = {}) {
+    let n = raise ? this.steps : 1, coarse = this.#trial(n), d = 0;
+    for (;;) {
+      const fine = this.#trial(2 * n);
+      d = misfit(coarse, fine);
+      if (d <= tolerance || 2 * n > MOST_STEPS) break;
+      n *= 2; coarse = fine;
+    }
+    this.steps = n;
+    this.error = (4 / 3) * d;
+    this.prop.setStep(this.dt / n);
+    return n;
+  }
+
+  /** So many pictures on; back, if the number is negative. */
+  advance(pictures = 1) {
+    if (!pictures) return;
+    this.prop.setStep(this.dt / this.steps);
+    this.prop.step(this.W, this.steps * Math.abs(pictures), pictures < 0);
+    this.k += pictures;
+  }
+
+  observe() { return observe(this.grid, this.W, { T: this.prop.kin.T, U: this.scene.U, hbar: this.hbar }); }
+  marginals(rho, eta) { return marginals(this.grid, this.W, rho, eta); }
+  /** How much of the state is in waves too fine for the lattice (observables.js). */
+  fineness() { return fineness(this.grid, this.W); }
+}
+
+/** The engine a description asks for. */
+export function create(config) {
+  return config.quantum === false && !config.lattice ? new Characteristics(config) : new Engine(config);
+}
