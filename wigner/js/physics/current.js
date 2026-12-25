@@ -17,6 +17,20 @@
 // smooth the chords are short and the current is the classical one.  With T = p²/2m the
 // first is exactly W·p/m, as it is classically.
 //
+// Some chords are not taken.  W(x, θ) is ψ*(x + ½ħθ)·ψ(x − ½ħθ), and a fine lattice has
+// waves θ whose chords reach far outside the box, up walls where the particle never is.
+// There W(x, θ) is nothing, and what the lattice holds for it is rounding; but a wall's
+// chord can be steep beyond all sense (the Morse well's reaches 10²⁰ on a lattice of 512
+// a side, and is past what single numbers can hold on one of 1024), and nothing times
+// that was no longer nothing: on that lattice the current came out as 10¹² where it is
+// a third.  So a chord steeper than STEEP times the steepest the potential is anywhere
+// in the box is put to nothing: one end of it is then far up a wall, at an energy the
+// box was never made for.  (Not every chord with an end outside the box: the box holds W
+// to a millionth and so ψ only to a thousandth, and those chords' part of the current
+// is that large.)  In a harmonic well every chord's slope is the potential's own, and
+// none is touched.  This is done to the current, which is read off the state; never to
+// the state itself, which would then no longer step back to where it was (propagator.js).
+//
 // Two things the quantum current does that the classical cannot.  Where W is below
 // nothing it runs against the velocity.  And it has places of its own where it stands
 // still, away from the places where a classical particle would (`stagnation`): they are
@@ -25,6 +39,9 @@
 
 import { FFT } from '../../../shared/fft.js';
 import { kinetic } from './propagator.js';
+
+/** A chord this many times steeper than the potential is anywhere in the box has an end where the particle is not. */
+export const STEEP = 16;
 
 export class Current {
   /** As a Propagator is made (propagator.js): the potential, the mass, ħ, c, and which mechanics. */
@@ -39,11 +56,14 @@ export class Current {
     // (The lattice's highest wave is its own negative, and an even multiplier suits it.)
     this.chordU = null; this.chordT = null;
     if (quantum) {
+      let steepest = 0;
+      for (let i = 0; i < nx; i++) steepest = Math.max(steepest, Math.abs(dU(xs[i])));
+      const most = STEEP * steepest;
       const cu = this.chordU = new Float64Array(nx * np);        // [i·np + l]
       for (let i = 0; i < nx; i++) for (let l = 0; l < np; l++) {
         const th = theta[l], s = 0.5 * hbar * th;
-        let q = th === 0 ? dU(xs[i]) : (diff ? diff(xs[i], s) : U(xs[i] + s) - U(xs[i] - s)) / (hbar * th);
-        cu[i * np + l] = Number.isFinite(q) ? q : 0;
+        const q = th === 0 ? dU(xs[i]) : (diff ? diff(xs[i], s) : U(xs[i] + s) - U(xs[i] - s)) / (hbar * th);
+        cu[i * np + l] = Math.abs(q) <= most ? q : 0;            // (which leaves out what is not a number, too)
       }
       if (this.kin.relativistic) {
         const ct = this.chordT = new Float64Array(np * nx);      // [j·nx + k]
@@ -103,50 +123,54 @@ export function divergence(grid, Jx, Jp) {
   return out;
 }
 
+/** The lattice is taken in blocks of this many points a side when standing places are looked for: thirty-two blocks across it, or blocks of four where it is small. */
+export const blockOf = (n) => Math.max(4, Math.round(n / 32));
+
+/**
+ * How the current's direction goes round as one walks from a lattice point where it is
+ * u to a neighbour where it is w, counted as crossings of one fixed direction, the
+ * positive x: +1 if the direction passes it turning anticlockwise, −1 if clockwise,
+ * nothing if it does not pass it.  The direction is taken to turn the lesser way round,
+ * which is the way it turns along the straight line from u to w.  Summed round a
+ * closed walk the crossings are the turns the direction has made, a whole number, and
+ * no angle has been reckoned: adding and multiplying only, which a graphics card does as
+ * JavaScript does (render/cardshaders.js counts the same crossings).  Where u and w
+ * point exactly opposite ways the line passes through nothing and there is no lesser
+ * way: it counts for nothing, walked either way, so that the two squares that share the
+ * side agree.
+ */
+export function crossing(ux, uy, wx, wy) {
+  if (uy < 0 && wy >= 0) return ux * wy - uy * wx > 0 ? 1 : 0;
+  if (wy < 0 && uy >= 0) return ux * wy - uy * wx < 0 ? -1 : 0;
+  return 0;
+}
+
 /**
  * Where the current stands still: the lattice squares round which its direction turns
  * once, [{ x, p, turns }], `turns` +1 where it goes round a centre (or out from a source,
- * or in to a sink) and −1 at a saddle.  Lengths in x and p are made comparable by the
- * box's sides.  Only where there is a current to speak of nearby: the lattice is taken
- * in blocks, and a block in which the current nowhere reaches `floor` of its greatest
- * is passed over, for where W is nothing the current is nothing too and its direction is
- * noise.  (Not square by square: at a standing place the current is nothing by
- * definition.)
+ * or in to a sink) and −1 at a saddle.  Only where there is a current to speak of
+ * nearby: the lattice is taken in blocks, and a block in which the current nowhere
+ * reaches `floor` of its greatest is passed over, for where W is nothing the current is
+ * nothing too and its direction is noise.  (Not square by square: at a standing place
+ * the current is nothing by definition.)  Sizes are compared with x and p made
+ * comparable by the box's sides; the turns do not depend on how they are.
  */
 export function stagnation(grid, Jx, Jp, floor = 0.02) {
   const { nx, np, xs, ps, dx, dp, Lx, Lp } = grid, out = [];
-  const B = Math.max(4, Math.round(nx / 32)), bx = Math.ceil(nx / B), bp = Math.ceil(np / B), most = new Float64Array(bx * bp);
+  const B = blockOf(nx), bx = Math.ceil(nx / B), bp = Math.ceil(np / B), most = new Float64Array(bx * bp);
+  // The square of the current's size, the greatest in each block and of all.
   let top = 0;
   for (let j = 0; j < np; j++) for (let i = 0; i < nx; i++) {
-    const g = j * nx + i, size = Math.hypot(Jx[g] / Lx, Jp[g] / Lp), b = Math.floor(j / B) * bx + Math.floor(i / B);
+    const g = j * nx + i, ax = Jx[g] / Lx, ap = Jp[g] / Lp, size = ax * ax + ap * ap, b = Math.floor(j / B) * bx + Math.floor(i / B);
     if (size > most[b]) most[b] = size;
     if (size > top) top = size;
   }
-  // The current's direction at every lattice point of a block that counts, taken once.
-  const least = floor * top, dir = new Float64Array(nx * np);
-  for (let j = 0; j < np; j++) for (let i = 0; i < nx; i++) {
-    const bj = Math.floor(j / B), bi = Math.floor(i / B);
-    // (A point on a block's first row or column is also a corner of squares in the block before.)
-    if (most[bj * bx + bi] < least && (i % B || !bi || most[bj * bx + bi - 1] < least) && (j % B || !bj || most[(bj - 1) * bx + bi] < least)
-      && (i % B || j % B || !bi || !bj || most[(bj - 1) * bx + bi - 1] < least)) continue;
-    const g = j * nx + i;
-    dir[g] = Math.atan2(Jp[g] / Lp, Jx[g] / Lx);
-  }
-  // How far the direction turns from lattice point a to its neighbour b: the lesser way
-  // round.  Where the two directions are exactly opposite (the standing place is on the
-  // line between them, which on a lattice laid evenly about a well's bottom is no rare
-  // thing) there is no lesser way, and it is settled by which point comes first, so that
-  // the two squares that share the side agree, one taking it as the other's reverse.
-  const turn = (a, b) => {
-    let d = dir[b] - dir[a];
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d <= -Math.PI) d += 2 * Math.PI;
-    return Math.abs(Math.abs(d) - Math.PI) < 1e-9 ? (a < b ? Math.PI : -Math.PI) : d;
-  };
+  const least = floor * floor * top;
+  const walk = (g, h) => crossing(Jx[g], Jp[g], Jx[h], Jp[h]);
   for (let j = 0; j < np - 1; j++) for (let i = 0; i < nx - 1; i++) {
     if (most[Math.floor(j / B) * bx + Math.floor(i / B)] < least) continue;
     const a = j * nx + i, b = a + 1, c = b + nx, d = a + nx;                    // round the square, anticlockwise
-    const turns = Math.round((turn(a, b) + turn(b, c) + turn(c, d) + turn(d, a)) / (2 * Math.PI));
+    const turns = walk(a, b) + walk(b, c) + walk(c, d) + walk(d, a);
     if (turns) out.push({ x: xs[i] + dx / 2, p: ps[j] + dp / 2, turns });
   }
   return out;

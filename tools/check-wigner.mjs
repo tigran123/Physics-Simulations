@@ -50,6 +50,12 @@ const CASES = [
   'scene=harmonic&lattice=128&engine=card&rel=1&mc=2&state=number&level=3',
   'scene=double&lattice=128&engine=card&particle=proton&classical=0',
   'scene=morse&lattice=128&engine=card&worker=0',              // what the card is handed made on the page's own thread
+  'scene=quartic&lattice=128&engine=card&current=1',           // the current of W, reckoned on the card
+  // (A cat is striped from the first, and a classical current has no standing places worth the name along a
+  // striped W's lines of nothing: these two are of the quantum pane alone.)
+  'scene=double&lattice=128&engine=card&current=1&state=cat&phase=90&classical=0',
+  'scene=morse&lattice=128&engine=card&current=1',
+  'scene=harmonic&lattice=128&engine=card&current=1&rel=1&mc=2&state=cat&classical=0',
   'scene=quartic&lattice=512&engine=js',                       // and the card kept out of it, where it would be in
 ];
 
@@ -112,6 +118,13 @@ for (const query of CASES) {
         if (!(c.norm < 1e-6 && c.purity < 1e-5 && c.energy < 1e-4 && c.x < 1e-4 && c.p < 1e-4)) fail(`${query}: the card's numbers are off JavaScript's by ${JSON.stringify(c)}`);
         if (c.steps[0] !== c.steps[1]) fail(`${query}: the card takes ${c.steps[0]} steps to a picture, JavaScript ${c.steps[1]}`);
         if (!(c.fine[0] < 1e-4) !== !(c.fine[1] < 1e-4)) fail(`${query}: the card finds ${c.fine[0]} of the state too fine for the lattice, JavaScript ${c.fine[1]}`);
+        // The current, where it is shown: the arrows JavaScript's to a thousandth of the longest, and the same standing
+        // places, but for the few that lie where the current is so nearly nothing that a last figure decides them.
+        if (query.includes('current=1')) {
+          const f = c.flow, [mine, theirs, shared] = f ? f.still : [0, 0, 0];
+          if (!f || !(f.arrows < 1e-3)) fail(`${query}: the card's arrows are off JavaScript's by ${f && f.arrows} of the longest`);
+          else if (!(shared >= 0.85 * Math.max(mine, theirs) && Math.abs(mine - theirs) <= Math.max(2, 0.1 * theirs))) fail(`${query}: the card finds ${mine} standing places, JavaScript ${theirs}, ${shared} of them the same`);
+        } else if (c.flow) fail(`${query}: the card reckons a current nobody asked for`);
       }
     } else if (r.carried) fail(`${query}: the graphics card is carrying the state`);
     if (query.includes('lattice=512') && r.lattice !== 512) fail(`${query}: the lattice is ${r.lattice}`);
@@ -192,6 +205,15 @@ for (const query of CASES) {
     if (!await until(page, AT(0), 60000)) fail('the card: the way back did not come to the beginning');
     const back = await page.eval(`${W}.selftest()`);
     if (!(back < 2e-5)) fail(`the card: 200 pictures on and 200 back leave W off by ${back}`);
+    // The current of W, asked for of a state that stands still: the picture in hand comes again with it, and
+    // again without it when it is no longer wanted; no step is taken for either.
+    const FLOW = `(() => { const p = ${W}.sim.panes[0].picture; return p.flow ? p.flow.J.length : 0; })()`;
+    await page.eval(`${W}.act.show('current', true)`);
+    if (!await until(page, `${FLOW} === 2 * 32 * 32`, 20000)) fail('the card: the current did not come when it was asked for');
+    const arrows = await page.eval(`${W}.cardtest()`);
+    if (!(arrows.flow && arrows.flow.arrows < 1e-3 && arrows.k === 0)) fail(`the card: the current asked for at a standstill: ${JSON.stringify(arrows.flow)}, at picture ${arrows.k}`);
+    await page.eval(`${W}.act.show('current', false)`);
+    if (!await until(page, `${FLOW} === 0`, 20000)) fail('the card: the current did not go when it was no longer wanted');
     // Another state, and another scene.
     await page.eval(`${W}.act.sx(0.8)`);
     await page.eval(`${W}.act.param('h', 3)`);

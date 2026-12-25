@@ -22,7 +22,7 @@
 // the lattice it will be carried on follows as it can.
 
 import { Link } from './runner.js';
-import { AUDIT } from './physics/service.js';
+import { AUDIT, ARROWS, MOST_STILL } from './physics/service.js';
 import { Card } from './render/card.js';
 import { Grid } from './physics/grid.js';
 import { kinetic } from './physics/propagator.js';
@@ -147,7 +147,8 @@ export class CardRunner {
     this.k = 0; this.steps = 1; this.error = 0; this.settled = false; this.settling = false; this.raise = false;
     this.fine = this.card.fineness();
     this.top = f.top;
-    const picture = { epoch: this.epoch, k: 0, t: 0, n: f.n, W: null, top: f.top, rho: f.rho, eta: f.eta, curve: null, flow: null,
+    if (this.wantsFlow) this.#chords();
+    const picture = { epoch: this.epoch, k: 0, t: 0, n: f.n, W: null, top: f.top, rho: f.rho, eta: f.eta, curve: null, flow: this.#flow(),
                       obs: f.obs, fine: this.fine, steps: 1, error: 0, ms: 0 };
     this.pictures.set(0, picture);
     this.first = this.latest = picture;
@@ -252,7 +253,7 @@ export class CardRunner {
     const { grid } = this, s = cardSums(grid, rows, cols);
     const { rho, eta } = densities(grid, s, new Float32Array(grid.nx), new Float32Array(grid.np));
     const picture = {
-      epoch: this.epoch, k: this.k, t: this.k * this.dt, n: grid.nx, W: null, top: this.top, rho, eta, curve: null, flow: null,
+      epoch: this.epoch, k: this.k, t: this.k * this.dt, n: grid.nx, W: null, top: this.top, rho, eta, curve: null, flow: this.#flow(),
       obs: fromSums(grid, s, { T: this.kin.T, U: this.scene.U, hbar: this.hbar }),
       fine: this.fine, steps: this.steps, error: this.error, ms,
     };
@@ -265,10 +266,40 @@ export class CardRunner {
   /** W as the card has it, a row to a momentum: for the check. */
   read() { return this.card ? this.card.read() : null; }
 
+  // ---- The current of W
+
+  /** The current at the state as it stands, if it is wanted and the card has what it takes to reckon it. */
+  #flow() {
+    const { card, kin } = this;
+    if (!this.wantsFlow || !card || this.meanwhile || !card.flows(kin.relativistic)) return null;
+    return card.flow(this.grid, { relativistic: kin.relativistic, mass: this.config.mass ?? 1 }, ARROWS, MOST_STILL);
+  }
+  /** The chords' slopes the current is made of, asked of the worker; and when they are here, the picture in hand again, with it. */
+  #chords() {
+    const { gen } = this, asked = [this.#want('JU', 0), this.kin.relativistic ? this.#want('JT', 0) : null].filter(Boolean);
+    if (asked.length) Promise.all(asked).then(() => { if (this.gen === gen) this.#again(); });
+  }
+  /** The picture in hand told again, with the current or without: as a service sends its picture again (service.js). */
+  #again() {
+    const now = this.pictures.get(this.k);
+    if (this.awaiting || this.meanwhile || !now || !this.card) return;
+    const picture = { ...now, flow: this.#flow() };
+    this.pictures.set(this.k, picture);
+    this.latest = picture;
+    if (this.first === now) this.first = picture;
+    this.onPicture(picture);
+  }
+  /** Whether the current of W is to come with each picture. */
+  flow(on) {
+    if (on === !!this.wantsFlow) return;
+    this.wantsFlow = on;
+    if (on && this.card && this.first) this.#chords();
+    this.#again();
+  }
+
   // What a worker's runner is asked, and this one has no use for: it makes no pictures ahead and keeps none.
   target() {}
   prune() {}
-  flow(on) { this.wantsFlow = on; }
 
   close() {
     this.link.close();

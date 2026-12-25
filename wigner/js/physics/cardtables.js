@@ -15,6 +15,11 @@
 //                  exp(−i·angle), and the potential's angle is −dt·RU): nx/2 by np/2 + 1,
 //                  at (I, l) for wave l of column 2I, then of column 2I + 1.
 //   roots(n)       the turns of the transform itself, by 2πj/n for j < n/2.
+//   chords(flow, 'JU')    the chords' slopes that make the current along p (current.js),
+//                  for the waves from nothing to the highest: nx/2 by np/2 + 1, two
+//                  numbers to a texel, at (I, l) the slope for wave l of column 2I, then
+//                  of column 2I + 1.  And 'JT', those of the current along x, which a
+//                  relativistic energy has: nx/2 + 1 by np/2, at (k, J) for rows 2J, 2J + 1.
 //
 // The rates are the Propagator's own arrays, so the card turns W by exactly the angles
 // JavaScript does; and the angles are multiplied out here, in double, because a card's
@@ -124,6 +129,34 @@ export function table(prop, kind, factor) {
     }
   }
   return { kind, factor, width, height: w, data };
+}
+
+/**
+ * The chords' slopes of a Current (current.js) as the card takes them: { kind, factor,
+ * width, height, per, data }, `per` the numbers to a texel.  They are even in the wave's
+ * number, so half of them are handed over.  Null where there are none: with p²/2m the
+ * current along x is W times the velocity, and wants no table.
+ */
+export function chords(flow, kind) {
+  const { nx, np } = flow.grid;
+  if (kind === 'JU') {
+    const from = flow.chordU, width = nx / 2, height = np / 2 + 1, data = new Float32Array(2 * width * height);
+    for (let I = 0; I < width; I++) for (let l = 0; l < height; l++) {
+      const o = 2 * (l * width + I);
+      data[o] = from[2 * I * np + l]; data[o + 1] = from[(2 * I + 1) * np + l];
+    }
+    // (None is beyond single numbers, the chords that run up a wall being nothing: current.js.  But were one.)
+    for (let o = 0; o < data.length; o++) if (!Number.isFinite(data[o])) data[o] = 0;
+    return { kind, factor: 0, width, height, per: 2, data };
+  }
+  const from = flow.chordT;
+  if (!from) return null;
+  const width = nx / 2 + 1, height = np / 2, data = new Float32Array(2 * width * height);
+  for (let J = 0; J < height; J++) for (let k = 0; k < width; k++) {
+    const o = 2 * (J * width + k);
+    data[o] = from[2 * J * nx + k]; data[o + 1] = from[(2 * J + 1) * nx + k];
+  }
+  return { kind, factor: 0, width, height, per: 2, data };
 }
 
 /**

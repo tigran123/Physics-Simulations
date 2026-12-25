@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Grid } from '../js/physics/grid.js';
 import { Propagator } from '../js/physics/propagator.js';
-import { Current, divergence, stagnation } from '../js/physics/current.js';
+import { Current, STEEP, divergence, stagnation } from '../js/physics/current.js';
 import { make, sample } from '../js/physics/states.js';
 import { misfit } from '../js/physics/observables.js';
 import { create } from '../js/physics/engine.js';
@@ -121,4 +121,26 @@ test('a quantum state has standing places of its own, of both turns', () => {
   // Against the velocity where W is below nothing: Jx = W·p/m there too.
   let against = 0; for (let g = 0; g < W.length; g++) if (W[g] < -1e-3 && q.Jx[g] * grid.ps[Math.floor(g / grid.nx)] < 0) against++;
   assert.ok(against > 100, `${against} lattice places where the current runs against the velocity`);
+});
+
+test('a chord that runs up a wall is not taken, and a fine lattice has the current a coarse one has', () => {
+  // The Morse well's wall is steep beyond all sense a little way outside the box, and a fine lattice has waves
+  // whose chords reach there.  Taken, they made of the rounding in W a current of 10¹² on a lattice of 512.
+  const fine = create({ scene: 'morse', n: 512 }), coarse = create({ scene: 'morse', n: 128 });
+  let steepest = 0, top = 0;
+  for (const x of fine.grid.xs) steepest = Math.max(steepest, Math.abs(fine.scene.dU(x)));
+  for (const q of fine.flowing().chordU) top = Math.max(top, Math.abs(q));
+  assert.ok(top <= STEEP * steepest && top > steepest, `the steepest chord kept is ${top}, the potential's steepest in the box ${steepest}`);
+  fine.advance(12); coarse.advance(12);
+  const f = fine.current(), c = coarse.current();
+  const greatest = (a) => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m; };
+  assert.ok(Math.abs(greatest(f.Jp) / greatest(c.Jp) - 1) < 0.02, `the greatest current along p is ${greatest(f.Jp)} on the fine lattice and ${greatest(c.Jp)} on the coarse`);
+  // And the same place on both lattices has the same current.
+  for (const [i, j] of [[40, 64], [50, 70], [64, 60], [70, 50]]) {
+    const a = c.Jp[j * 128 + i], b = f.Jp[4 * j * 512 + 4 * i];
+    assert.ok(Math.abs(a - b) < 2e-3 * greatest(c.Jp), `at place ${i}, momentum ${j}: ${a} and ${b}`);
+  }
+  // In a harmonic well every chord's slope is the potential's own, and none is touched.
+  const well = new Current(grid, { U: (x) => 0.5 * x * x, dU: (x) => x });
+  for (let i = 0; i < grid.nx; i += 7) for (let l = 0; l < grid.np; l += 5) assert.ok(Math.abs(well.chordU[i * grid.np + l] - grid.xs[i]) < 1e-9);
 });

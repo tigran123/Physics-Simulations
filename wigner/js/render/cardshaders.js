@@ -244,3 +244,134 @@ void main() {
   }
   o = s;
 }`;
+
+// ---- The current of W (physics/current.js).  Along p it is W transformed, every wave
+// multiplied by its chord's slope, and transformed back; along x, with p²/2m, W times
+// the velocity.  Each is kept as it is made: the one along x in a texture of rows, the
+// one along p in a texture of columns.
+
+/**
+ * A texture transformed along uAxis, every wave of each of its two lines multiplied by
+ * that line's own real number.  The multipliers are even in the wave's number, so the
+ * two transforms are taken apart and put together as in TURN, and the waves at nothing
+ * and at the top, where each transform is real, are simply multiplied.
+ */
+export const SCALE = HEAD + `
+uniform sampler2D uSrc;
+uniform sampler2D uTable;     // at wave k of a pair: the multiplier for the first line, and for the second
+uniform int uAxis;
+uniform int uN;
+uniform float uSign;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  int q = uAxis == 0 ? p.x : p.y, top = uN / 2;
+  int k = q <= top ? q : uN - q;
+  ivec2 at = uAxis == 0 ? ivec2(k, p.y) : ivec2(p.x, k), mirror = uAxis == 0 ? ivec2(uN - k, p.y) : ivec2(p.x, uN - k);
+  vec2 m = uSign * texelFetch(uTable, at, 0).rg, z = texelFetch(uSrc, at, 0).rg;
+  if (q == 0 || q == top) { o = vec4(m.x * z.x, m.y * z.y, 0.0, 0.0); return; }
+  vec2 y = texelFetch(uSrc, mirror, 0).rg;
+  vec2 A = m.x * 0.5 * vec2(z.x + y.x, z.y - y.y), B = m.y * 0.5 * vec2(z.y + y.y, y.x - z.x);
+  o = q < top ? vec4(A.x - B.y, A.y + B.x, 0.0, 0.0) : vec4(A.x + B.y, B.x - A.y, 0.0, 0.0);
+}`;
+
+/** W times the velocity p/m of its row: the current along x for the energy p²/2m. */
+export const VELOCITY = HEAD + `
+uniform sampler2D uState;
+uniform vec3 uP;              // the lowest momentum, the step from one to the next, and one over the mass
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 w = texelFetch(uState, p, 0).rg;
+  float j = float(2 * p.y);
+  o = vec4(w.x * (uP.x + j * uP.y) * uP.z, w.y * (uP.x + (j + 1.0) * uP.y) * uP.z, 0.0, 0.0);
+}`;
+
+const FLOW = HEAD + `
+uniform sampler2D uJx;        // the current along x, a texture of rows
+uniform sampler2D uJp;        // and along p, one of columns
+uniform int uN;
+vec2 current(int i, int j) {
+  vec4 a = texelFetch(uJx, ivec2(i, j >> 1), 0), b = texelFetch(uJp, ivec2(i >> 1, j), 0);
+  return vec2((j & 1) == 0 ? a.r : a.g, (i & 1) == 0 ? b.r : b.g);
+}
+`;
+
+/** The current at thirty-two by thirty-two places spread evenly over the lattice: the arrows (service.js). */
+export const ARROWS = FLOW + `
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  o = vec4(current(((2 * p.x + 1) * uN) / 64, ((2 * p.y + 1) * uN) / 64), 0.0, 0.0);
+}`;
+
+/**
+ * The square of the current's size, x and p made comparable by the box's sides, the
+ * greatest of uGroup places along a row: the first of the stages that find the greatest
+ * in each block of the lattice (current.js, stagnation).
+ */
+export const SIZE = FLOW + `
+uniform int uGroup;
+uniform vec2 uBox;            // one over the box's sides
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float s = 0.0;
+  for (int g = 0; g < 16; g++) {
+    if (g >= uGroup) break;
+    int i = uGroup * p.x + g;
+    if (i >= uN) break;
+    vec2 v = current(i, p.y) * uBox;
+    s = max(s, dot(v, v));
+  }
+  o = vec4(s, 0.0, 0.0, 0.0);
+}`;
+
+/** The greatest of up to sixteen texels along uAxis. */
+export const MOST = HEAD + `
+uniform sampler2D uSrc;
+uniform int uAxis;
+uniform int uGroup;
+uniform int uLimit;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float s = 0.0;
+  for (int g = 0; g < 16; g++) {
+    if (g >= uGroup) break;
+    int q = uGroup * (uAxis == 0 ? p.x : p.y) + g;
+    if (q >= uLimit) break;
+    s = max(s, texelFetch(uSrc, uAxis == 0 ? ivec2(q, p.y) : ivec2(p.x, q), 0).r);
+  }
+  o = vec4(s, 0.0, 0.0, 0.0);
+}`;
+
+/**
+ * Where the current stands still: for sixteen lattice squares, four by four, how many
+ * times its direction goes round each, counted as current.js counts it (crossing, there:
+ * no angle is reckoned).  A square in a block where the current nowhere reaches uLeast
+ * is passed over.  The sixteen answers go into one texel of four bytes, two bits a
+ * square (nothing, once anticlockwise, once clockwise), a byte to each row of four: so
+ * that a lattice of four thousand a side is read back in four megabytes, and what comes
+ * back says of every square exactly what JavaScript would.
+ */
+export const WIND = FLOW + `
+uniform sampler2D uMost;      // the greatest size² in each block of uBlock points a side
+uniform int uBlock;
+uniform float uLeast;
+int crossing(vec2 u, vec2 w) {
+  float c = u.x * w.y - u.y * w.x;
+  if (u.y < 0.0 && w.y >= 0.0) return c > 0.0 ? 1 : 0;
+  if (w.y < 0.0 && u.y >= 0.0) return c < 0.0 ? -1 : 0;
+  return 0;
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 v[25];
+  for (int b = 0; b < 5; b++) for (int a = 0; a < 5; a++) v[5 * b + a] = current(min(4 * p.x + a, uN - 1), min(4 * p.y + b, uN - 1));
+  ivec4 rows = ivec4(0);
+  for (int b = 0; b < 4; b++) for (int a = 0; a < 4; a++) {
+    int i = 4 * p.x + a, j = 4 * p.y + b;
+    if (i >= uN - 1 || j >= uN - 1) continue;
+    if (texelFetch(uMost, ivec2(i / uBlock, j / uBlock), 0).r < uLeast) continue;
+    vec2 A = v[5 * b + a], B = v[5 * b + a + 1], C = v[5 * b + a + 6], D = v[5 * b + a + 5];      // round the square, anticlockwise
+    int turns = crossing(A, B) + crossing(B, C) + crossing(C, D) + crossing(D, A);
+    rows[b] |= (turns > 0 ? 1 : turns < 0 ? 2 : 0) << (2 * a);
+  }
+  o = vec4(rows) / 255.0;
+}`;

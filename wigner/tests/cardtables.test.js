@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine } from '../js/physics/engine.js';
 import { sums, observe } from '../js/physics/observables.js';
-import { paired, unpaired, table, first, cardSums, shears, turnOf, roots } from '../js/physics/cardtables.js';
+import { paired, unpaired, table, first, cardSums, shears, turnOf, roots, chords } from '../js/physics/cardtables.js';
 
 const close = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
 const engine = () => new Engine({ scene: 'quartic', n: 32, state: { kind: 'cat', x0: 1.5, p0: 0.5, sx: 0.6 } });
@@ -97,4 +97,20 @@ test("the card's sums, made as the card makes them, give the numbers JavaScript 
   for (const w of W) top = Math.max(top, Math.abs(w));
   assert.equal(f.top, top);
   assert.deepEqual([f.n, f.dt, f.W.length, f.rho.length, f.eta.length], [nx, e.dt, nx * np, nx, np]);
+});
+
+test("the current's chords go to the card as they are, the half of them that is not a repetition", () => {
+  const e = engine(), { nx, np } = e.grid, flow = e.flowing();
+  const u = chords(flow, 'JU');
+  assert.deepEqual([u.kind, u.factor, u.per, u.width, u.height, u.data.length], ['JU', 0, 2, nx / 2, np / 2 + 1, 2 * (nx / 2) * (np / 2 + 1)]);
+  for (let i = 0; i < nx; i++) for (let l = 0; l <= np / 2; l++) {
+    assert.equal(u.data[2 * (l * (nx / 2) + (i >> 1)) + (i & 1)], Math.fround(flow.chordU[i * np + l]), `the chord for wave ${l} of column ${i}`);
+    // (Even in the wave's number: the other half says nothing more.)
+    if (l > 0 && l < np / 2) assert.equal(flow.chordU[i * np + l], flow.chordU[i * np + np - l]);
+  }
+  assert.equal(chords(flow, 'JT'), null, 'with p²/2m the current along x wants no table');
+  // With the relativistic energy it has chords of its own.
+  const rel = new Engine({ scene: 'harmonic', n: 32, c: 2 }), rf = rel.flowing(), t = chords(rf, 'JT');
+  assert.deepEqual([t.width, t.height, t.per], [nx / 2 + 1, np / 2, 2]);
+  for (let j = 0; j < np; j++) for (let k = 0; k <= nx / 2; k++) assert.equal(t.data[2 * ((j >> 1) * (nx / 2 + 1) + k) + (j & 1)], Math.fround(rf.chordT[j * nx + k]), `the chord for wave ${k} of row ${j}`);
 });

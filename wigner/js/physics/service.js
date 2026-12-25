@@ -17,10 +17,11 @@
 //                                      what comes back is { epoch, first }, the first
 //                                      state as the card takes it, with its numbers
 //                                      (cardtables.js); and after { epoch, state } too
-//   { gen, table: { kind, factor } }   → { gen, table }, the cosines and sines of a part
-//                                      of a step.  `gen` counts the engines made: a
-//                                      table is of an engine, whatever state it began
-//                                      from since
+//   { gen, table: { kind, factor } }   → { gen, table }, the turns of a part of a step
+//                                      (kinds 'T' and 'U'), or the chords' slopes the
+//                                      current is made of ('JU', 'JT').  `gen` counts
+//                                      the engines made: a table is of an engine,
+//                                      whatever state it began from since
 //
 // `epoch` counts the beginnings.  The page raises it at each, and a message of an earlier
 // one is of a picture nobody is waiting for: it is dropped, here and there.
@@ -38,7 +39,7 @@
 
 import { create, Engine } from './engine.js';
 import { stagnation } from './current.js';
-import { first, table } from './cardtables.js';
+import { first, table, chords } from './cardtables.js';
 
 /** Every so many pictures the state is looked at for waves too fine, and the steps to a picture looked at again. */
 export const AUDIT = 32;
@@ -68,8 +69,10 @@ export class Service {
   handle(msg) {
     if (msg.table) {
       if (this.card && this.engine && msg.gen === this.gen) {
-        const t = table(this.engine.prop, msg.table.kind, msg.table.factor);
-        this.post({ gen: this.gen, table: t }, [t.data.buffer]);
+        // The turns of a part of a step; or, for the current, its chords' slopes.
+        const { kind, factor } = msg.table;
+        const t = kind === 'T' || kind === 'U' ? table(this.engine.prop, kind, factor) : chords(this.engine.flowing(), kind);
+        if (t) this.post({ gen: this.gen, table: t }, [t.data.buffer]);
       }
       return;
     }

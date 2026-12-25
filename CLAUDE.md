@@ -148,8 +148,12 @@ units inside (`physics/units.js`).
     scene so, at 128 a side with `engine=card`: its own card is no card and could not
     get through more. W agrees to some millionths of its greatest value, the numbers to
     better, and both settle on the same steps to a picture.
-  - **The current of W is not the card's yet.** While the card carries the state, the
-    current's switch is put away.
+  - **The current of W is reckoned on the card too**, while it is shown: its chords from
+    the worker, the arrows read back as thirty-two by thirty-two numbers, and the turns
+    round every lattice square packed sixteen squares to a texel of four bytes, so that
+    what comes back says of each square what JavaScript would. `cardtest()` holds the
+    arrows to JavaScript's and the standing places to the same square or the next: one
+    that lies on a line of the lattice is put on either side of it by a last figure.
 - **Nothing is ever thrown away from the quantum state**, so that time reverses exactly
   (on the card, to the rounding of single numbers: two thousand pictures on and as many
   back return the state to five parts in a million).
@@ -180,7 +184,14 @@ units inside (`physics/units.js`).
 - **The current of W** (`physics/current.js`) comes out of Moyal's equation by dividing each
   bracket by the derivative outside it: slopes of chords where the classical current has
   slopes, and a test holds it to ∂W/∂t = −div J. It is reckoned by the engines only while
-  it is shown. Its standing places are looked for where the current is appreciable
+  it is shown. **A chord that runs up a wall is not taken** (`STEEP`): a fine lattice has
+  waves whose chords reach far outside the box, where W is nothing and the lattice holds
+  rounding, and the Morse wall's chord there is 10²⁰ on a lattice of 512: the current
+  came out as 10¹² where it is a third. Only those far steeper than the potential is
+  anywhere in the box are put to nothing, not every chord with an end outside it: the
+  box holds ψ to a thousandth only, and those chords' part of the current is that large.
+  **Its turns are counted as crossings, with no arctangent** (`crossing`), which a card
+  does as JavaScript does. Its standing places are looked for where the current is appreciable
   *nearby*, in blocks, never at the place itself, where it is nothing by definition; and
   a classical current's standing places along a striped W's lines of nothing are no
   places at all, which is why the classical pane's W must be the one nowhere negative.

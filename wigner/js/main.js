@@ -301,13 +301,10 @@ if (plane.gl) {
   });
 }
 
-// The current of W is the engines' to reckon (physics/current.js), and the card has not
-// been taught it yet: while the card carries the quantum state there is no current to
-// show in either pane, and its switch is put away.
-const flowing = () => sim.show.current && !onCard(sim.lattice);
+// The current of W is reckoned by whoever carries the state, an engine in its worker or
+// the card, and only while it is shown.
 function currents() {
-  for (const view of sim.panes) view.runner.flow(flowing());
-  document.getElementById('show-current').parentElement.hidden = onCard(sim.lattice);
+  for (const view of sim.panes) view.runner.flow(sim.show.current);
 }
 
 function fresh() { sim.epoch++; sim.shown = 0; sim.want = null; sim.ended = false; owed = 0; }
@@ -337,7 +334,7 @@ function setPanes() {
     const view = { id, pane: new Pane(id), runner: runnerFor(id), picture: null, note: null };
     // A pane that comes late begins at the beginning and catches the other up.
     view.runner.make(describe(id === 'quantum'), sim.epoch);
-    if (flowing()) view.runner.flow(true);
+    if (sim.show.current) view.runner.flow(true);
     return view;
   })());
   if (sim.world) for (const view of sim.panes) view.pane.box = seen();
@@ -650,6 +647,7 @@ function madeHere(view) {
   let mine = null;
   const service = new Service((picture) => { mine = picture; });
   service.handle({ epoch: 0, make: describe(view.id === 'quantum') });
+  if (sim.show.current) service.handle({ epoch: 0, flow: true });
   service.handle({ epoch: 0, target: view.picture.k });
   while (service.tick());
   return mine;
@@ -682,8 +680,28 @@ function cardtest() {
   let worst = 0, top = 0;
   for (let i = 0; i < mine.W.length; i++) { worst = Math.max(worst, Math.abs(mine.W[i] - shown[i])); top = Math.max(top, Math.abs(mine.W[i])); }
   const off = (name) => Math.abs(o[name] - m[name]) / (1 + Math.abs(m[name]));
+  // The current, where it is shown: the arrows, as a share of the longest; and the standing places, how many
+  // each finds and how many of the card's are JavaScript's too: turned round the same way, in the same lattice
+  // square or the next.  (A place that lies on a line of the lattice, as those of a state that is its own
+  // mirror image do, is put on one side of it or the other by the last figure of a number.)
+  let flow = null;
+  const a = view.picture.flow, b = mine.flow;
+  if (a && b) {
+    let far = 0, long = 0;
+    for (let i = 0; i < b.J.length; i++) { far = Math.max(far, Math.abs(a.J[i] - b.J[i])); long = Math.max(long, Math.abs(b.J[i])); }
+    const { box } = sim.world, n = view.runner.n, dx = (box.x[1] - box.x[0]) / n, dp = (box.p[1] - box.p[0]) / n;
+    const taken = new Set();
+    let shared = 0;
+    for (let i = 0; i < a.still.length / 3; i++) {
+      for (let j = 0; j < b.still.length / 3; j++) {
+        if (taken.has(j) || a.still[3 * i + 2] !== b.still[3 * j + 2]) continue;
+        if (Math.abs(a.still[3 * i] - b.still[3 * j]) < 1.01 * dx && Math.abs(a.still[3 * i + 1] - b.still[3 * j + 1]) < 1.01 * dp) { taken.add(j); shared++; break; }
+      }
+    }
+    flow = { arrows: far / long, still: [a.still.length / 3, b.still.length / 3, shared] };
+  }
   return {
-    k: view.picture.k, same: worst / top,
+    k: view.picture.k, same: worst / top, flow,
     norm: off('norm'), purity: off('purity'), energy: off('energy'), x: off('x'), p: off('p'), negative: off('negative'),
     fine: [Math.max(view.picture.fine.x, view.picture.fine.p), Math.max(mine.fine.x, mine.fine.p)],
     steps: [view.picture.steps, mine.steps],

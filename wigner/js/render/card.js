@@ -21,8 +21,9 @@
 // table of cosines once had the page's picture painted into it, and the card then
 // turned W by colours.
 
-import { VERTEX, FFT, TURN, COPY, ROWS, COLS, POWER, MISFIT, ADD } from './cardshaders.js';
+import { VERTEX, FFT, TURN, COPY, ROWS, COLS, POWER, MISFIT, ADD, SCALE, VELOCITY, ARROWS, SIZE, MOST, WIND } from './cardshaders.js';
 import { unpaired, roots as turns } from '../physics/cardtables.js';
+import { blockOf } from '../physics/current.js';
 
 const SOURCES = {
   fft: [FFT, ['uSrc', 'uRoots', 'uAxis', 'uHalf', 'uStride', 'uBits', 'uInverse', 'uEnd']],
@@ -33,6 +34,12 @@ const SOURCES = {
   power: [POWER, ['uSrc', 'uAxis', 'uN']],
   misfit: [MISFIT, ['uA', 'uB', 'uN']],
   add: [ADD, ['uSrc', 'uAxis', 'uGroup', 'uLimit']],
+  scale: [SCALE, ['uSrc', 'uTable', 'uAxis', 'uN', 'uSign']],
+  velocity: [VELOCITY, ['uState', 'uP']],
+  arrows: [ARROWS, ['uJx', 'uJp', 'uN']],
+  size: [SIZE, ['uJx', 'uJp', 'uN', 'uGroup', 'uBox']],
+  most: [MOST, ['uSrc', 'uAxis', 'uGroup', 'uLimit']],
+  wind: [WIND, ['uJx', 'uJp', 'uN', 'uMost', 'uBlock', 'uLeast']],
 };
 const made = new WeakMap();       // a context → its programs, each made when first wanted
 
@@ -176,17 +183,27 @@ export class Card {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n / 2, gl.RG, gl.FLOAT, pairs);
   }
 
-  /** A table of cosines and sines (cardtables.js's table()), kept under its kind and factor. */
-  table({ kind, factor, width, height, data }) {
+  /**
+   * A table (cardtables.js): the turns of a part of a step, four numbers to a texel, or
+   * the current's chords, two.  Kept under its kind and factor.
+   */
+  table({ kind, factor, width, height, data, per = 4 }) {
     const gl = this.gl, key = `${kind}:${factor}`;
     if (this.tables.has(key)) return;
-    this.tables.set(key, texture(gl, width, height, gl.RGBA32F, data));
+    this.tables.set(key, texture(gl, width, height, per === 2 ? gl.RG32F : gl.RGBA32F, data));
   }
   has(kind, factor) { return this.tables.has(`${kind}:${factor}`); }
-  /** Lets go of every table but those of the steps named, [dt, …]. */
+  /**
+   * Lets go of every table of turns but those of the steps named, [dt, …].  The
+   * current's chords are of the engine, not of a step, and stay; with no step named,
+   * the engine itself is another, and they go too.
+   */
   keep(steps) {
     const wanted = new Set(steps.flatMap((dt) => [`T:${dt}`, `T:${dt / 2}`, `U:${dt}`]));
-    for (const [key, t] of this.tables) if (!wanted.has(key)) { free(this.gl, t); this.tables.delete(key); }
+    for (const [key, t] of this.tables) {
+      if (wanted.has(key) || (steps.length && key.startsWith('J'))) continue;
+      free(this.gl, t); this.tables.delete(key);
+    }
   }
   /** Whether the three tables a step of dt takes are here. */
   ready(dt) { return this.has('T', dt) && this.has('T', dt / 2) && this.has('U', dt); }
@@ -375,6 +392,88 @@ export class Card {
     let d = 0, s = 0;
     for (let m = 0; m < n / 2; m++) { d += line[4 * m]; s += line[4 * m + 1]; }
     return d / s;
+  }
+
+  // ---- The current of W
+
+  /** A texture kept for one purpose, made when first wanted. */
+  #room(name, w, h, format) {
+    let t = this.lines.get(name);
+    if (!t) { t = target(this.gl, w, h, format); this.lines.set(name, t); }
+    return t;
+  }
+
+  /** Whether the tables the current wants are here: its chords along p, and with a relativistic energy those along x. */
+  flows(relativistic) { return this.has('JU', 0) && (!relativistic || this.has('JT', 0)); }
+
+  /**
+   * The current that carries W (physics/current.js), as a pane's service sends it
+   * (physics/service.js): { n, J, still }, the current at `arrows` by `arrows` places
+   * spread evenly over the box, as Jx, Jp, Jx, Jp, …, and the places where it stands
+   * still as x, p, turns, …, at most `most` of them, the first as the lattice is read.
+   * The state is left as it is.
+   */
+  flow(grid, { relativistic, mass }, arrows, most, floor = 0.02) {
+    const gl = this.gl, n = this.n, state = this.R[this.state];
+    this.#open();
+    // Along x: W times its row's velocity; or, where the energy is not p²/2m, as along p.
+    let jx = this.R[this.slots.a];
+    if (!relativistic) {
+      this.#pass('velocity', jx, { uState: state }, (g, u) => g.uniform3f(u.uP, grid.p0, grid.dp, 1 / mass));
+    } else {
+      const there = this.#transform(state, 1, 0, this.R[this.work], jx, false), scaled = there === jx ? this.R[this.work] : jx;
+      this.#pass('scale', scaled, { uSrc: there, uTable: this.tables.get('JT:0') }, (g, u) => { g.uniform1i(u.uAxis, 0); g.uniform1i(u.uN, n); g.uniform1f(u.uSign, 1); });
+      jx = this.#transform(scaled, 1, 0, there, scaled, true);
+    }
+    // Along p: W transformed down its columns, every wave times minus its chord's slope, and back.
+    const there = this.#transform(state, 2, 1, this.C[0], this.C[1], false), scaled = there === this.C[0] ? this.C[1] : this.C[0];
+    this.#pass('scale', scaled, { uSrc: there, uTable: this.tables.get('JU:0') }, (g, u) => { g.uniform1i(u.uAxis, 1); g.uniform1i(u.uN, n); g.uniform1f(u.uSign, -1); });
+    const jp = this.#transform(scaled, 1, 1, there, scaled, true), both = { uJx: jx, uJp: jp };
+
+    // The arrows.
+    const few = this.#room('arrows', arrows, arrows, gl.RGBA32F), four = new Float32Array(4 * arrows * arrows), J = new Float32Array(2 * arrows * arrows);
+    this.#pass('arrows', few, both, (g, u) => g.uniform1i(u.uN, n));
+    gl.readPixels(0, 0, arrows, arrows, gl.RGBA, gl.FLOAT, four);
+    for (let m = 0; m < arrows * arrows; m++) { J[2 * m] = four[4 * m]; J[2 * m + 1] = four[4 * m + 1]; }
+
+    // The greatest current in each block of the lattice, and of all: along the rows, then down the columns.
+    const B = blockOf(n), blocks = Math.ceil(n / B), g1 = Math.min(16, B), g2 = B / g1;
+    let t = this.#room('size', n / g1, n, gl.RGBA32F);
+    this.#pass('size', t, both, (g, u) => { g.uniform1i(u.uN, n); g.uniform1i(u.uGroup, g1); g.uniform2f(u.uBox, 1 / grid.Lx, 1 / grid.Lp); });
+    const narrow = (axis, group, limit, w, h) => {
+      const to = this.#room(`most:${w}:${h}`, w, h, gl.RGBA32F), from = t;
+      this.#pass('most', to, { uSrc: from }, (g, u) => { g.uniform1i(u.uAxis, axis); g.uniform1i(u.uGroup, group); g.uniform1i(u.uLimit, limit); });
+      t = to;
+    };
+    if (g2 > 1) narrow(0, g2, n / g1, blocks, n);
+    narrow(1, g1, n, blocks, n / g1);
+    if (g2 > 1) narrow(1, g2, n / g1, blocks, blocks);
+    const sizes = new Float32Array(4 * blocks * blocks);
+    gl.readPixels(0, 0, blocks, blocks, gl.RGBA, gl.FLOAT, sizes);
+    let top = 0;
+    for (let m = 0; m < blocks * blocks; m++) if (sizes[4 * m] > top) top = sizes[4 * m];
+
+    // The turns round every square, sixteen squares to a texel of four bytes; and those that are not nothing.
+    const q = n / 4, wound = this.#room('wind', q, q, gl.RGBA8), bytes = new Uint8Array(4 * q * q);
+    this.#pass('wind', wound, { ...both, uMost: t }, (g, u) => { g.uniform1i(u.uN, n); g.uniform1i(u.uBlock, B); g.uniform1f(u.uLeast, floor * floor * top); });
+    gl.readPixels(0, 0, q, q, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    this.#shut();
+    const found = [], texels = new Uint32Array(bytes.buffer);
+    for (let m = 0; m < texels.length; m++) {
+      if (!texels[m]) continue;
+      const X = m % q, Y = (m - X) / q;
+      for (let b = 0; b < 4; b++) for (let a = 0, row = bytes[4 * m + b]; a < 4; a++) {
+        const code = (row >> (2 * a)) & 3;
+        if (code) found.push([4 * Y + b, 4 * X + a, code === 1 ? 1 : -1]);
+      }
+    }
+    found.sort((u, v) => u[0] - v[0] || u[1] - v[1]);          // as the lattice is read: row by row
+    const count = Math.min(most, found.length), still = new Float32Array(3 * count);
+    for (let m = 0; m < count; m++) {
+      const [j, i, turnsRound] = found[m];
+      still[3 * m] = grid.xs[i] + grid.dx / 2; still[3 * m + 1] = grid.ps[j] + grid.dp / 2; still[3 * m + 2] = turnsRound;
+    }
+    return { n: arrows, J, still };
   }
 
   /** W itself, a row to a momentum, read back from the card: for the check, not for every frame. */
