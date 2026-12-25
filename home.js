@@ -3,6 +3,7 @@
 
 import { pickLang, translator, applyStrings, langSwitch } from './shared/i18n.js';
 import { pickTheme, themeSwitch } from './shared/theme.js';
+import { keepCopy, watch, installOffer } from './shared/app.js';
 import { STRINGS } from './strings.js';
 
 const SIMS = [
@@ -32,7 +33,10 @@ for (const sim of SIMS) {
   cards.append(li);
 }
 
-function show(lang) {
+let lang = pickLang();
+
+function show(now) {
+  lang = now;
   const t = translator(STRINGS, lang);
   applyStrings(document, t, lang);
   document.title = t('title');
@@ -43,8 +47,30 @@ function dress(theme) {
   for (const img of cards.querySelectorAll('img')) img.src = img.dataset[theme];
 }
 
-const lang = pickLang(), theme = pickTheme();
+const theme = pickTheme();
 themeSwitch(document.getElementById('theme'), theme, dress);
 langSwitch(document.getElementById('lang'), lang, show);
 dress(theme);
 show(lang);
+
+// The site as an app (shared/app.js).  The disc after the site's address, at the header's
+// right, says whether the site is in reach, green and whole or a red ring, and is named for a
+// reader who sees neither;
+// the footer says which build this device keeps, where it keeps one.  Both are words of
+// the page like any other: marked, and written by show().
+const net = document.getElementById('net'), version = document.getElementById('version');
+watch(({ build, rev, made, reached }) => {
+  net.dataset.i18nTitle = net.dataset.i18nAria = reached ? 'net.on' : 'net.off';
+  version.textContent = build ? `${rev} · ${String(made).slice(0, 10)}` : '';
+  version.hidden = !build;
+  show(lang);
+});
+// The offer to install.  Where the browser makes none (an iPhone, an iPad), the line
+// itself says how it is done, and its button, which could do nothing more, goes.
+const ban = document.querySelector('.appban');
+installOffer(ban, () => {
+  ban.querySelector('.abt').dataset.i18n = 'install.ios';
+  ban.querySelector('.abgo').hidden = true;
+  show(lang);
+});
+keepCopy();

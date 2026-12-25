@@ -17,6 +17,10 @@
 //
 // Options, before the actions:  --size 1280x800   --dpr 1   --touch   --keep (leave the
 // server running and print its address, for a look by hand).
+// Used as a module (the checks, tools/icons.mjs): serve() may be given a hook that
+// answers a file itself or refuses the connection, open() a server already running, and
+// the page it returns can go to another address (goto) and speak the DevTools protocol
+// itself (send).
 // Actions, done in the order given:
 //   --wait MS            let the page run
 //   --drag "X,Y X,Y ... [@MS]"   press at the first point, move through the rest, release
@@ -42,17 +46,28 @@ const MIME = {
   '.json': 'application/json', '.ico': 'image/x-icon', '.webp': 'image/webp',
 };
 
-export function serve(port = 0) {
+/**
+ * Serves this checkout.  `hook`, if given, is asked first, with the file's path from the
+ * root ('index.html', 'emrad/js/main.js'), and may answer: false, the connection is
+ * dropped (a server that is not there); null, there is no such file; { body }, these
+ * bytes and not the file's; nothing, the file as it is.  It may take its time.
+ */
+export function serve(port = 0, hook = null) {
   const server = createServer(async (req, res) => {
     try {
       let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const said = hook ? await hook((path.endsWith('/') ? path + 'index.html' : path).slice(1)) : undefined;
+      if (said === false) return void req.socket.destroy();
+      if (said === null) throw new Error('none');
       let file = resolve(ROOT, '.' + path);
       if (file !== ROOT && !file.startsWith(ROOT + sep)) throw new Error('outside');
-      if ((await stat(file)).isDirectory()) {
+      if (said) {
+        if (path.endsWith('/')) file = join(file, 'index.html');
+      } else if ((await stat(file)).isDirectory()) {
         if (!path.endsWith('/')) { res.writeHead(301, { Location: path + '/' }); return res.end(); }
         file = join(file, 'index.html');
       }
-      const body = await readFile(file);
+      const body = said ? said.body : await readFile(file);
       res.writeHead(200, {
         'Content-Type': MIME[extname(file)] || 'application/octet-stream',
         'Cache-Control': 'no-store',
@@ -152,8 +167,8 @@ function points(text) {
 }
 
 /** Opens `path` and returns a small page object; the caller closes it. */
-export async function open(path, { width = 1280, height = 800, dpr = 1, touch = false } = {}) {
-  const server = await serve();
+export async function open(path, { width = 1280, height = 800, dpr = 1, touch = false, server: given = null } = {}) {
+  const server = given || await serve();
   const chrome = await launchChrome(width, height);
   const cdp = await CDP.connect(chrome.wsUrl);
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
@@ -178,7 +193,8 @@ export async function open(path, { width = 1280, height = 800, dpr = 1, touch = 
   // A path is a page of this checkout, served here; a whole address is opened as it is,
   // which is how the site as deployed is looked at.
   const origin = `http://127.0.0.1:${server.port}`;
-  await S('Page.navigate', { url: /^https?:\/\//.test(path) ? path : origin + path });
+  const address = (p) => (/^(https?:\/\/|about:)/.test(p) ? p : origin + p);
+  await S('Page.navigate', { url: address(path) });
   await loaded;
 
   let mouse = [0, 0];
@@ -187,6 +203,14 @@ export async function open(path, { width = 1280, height = 800, dpr = 1, touch = 
   const page = {
     origin, errors,
     wait: sleep,
+    /** Another address in the same tab, with whatever the browser has kept since the first. */
+    async goto(p) {
+      const again = cdp.once('Page.loadEventFired', sessionId);
+      await S('Page.navigate', { url: address(p) });
+      await again;
+    },
+    /** The DevTools protocol itself, to this tab. */
+    send: S,
     async press(p) { mouse = p; await mouseEvent('mouseMoved', p, 0); await mouseEvent('mousePressed', p, 1); },
     async move(p, ms = 0, held = 1) {
       const steps = Math.max(1, Math.round(ms / 16));
@@ -222,7 +246,7 @@ export async function open(path, { width = 1280, height = 800, dpr = 1, touch = 
       await writeFile(out, Buffer.from(data, 'base64'));
       return out;
     },
-    async close() { cdp.ws.close(); await chrome.close(); server.close(); },
+    async close() { cdp.ws.close(); await chrome.close(); if (!given) server.close(); },
   };
   return page;
 }

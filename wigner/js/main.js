@@ -8,6 +8,7 @@
 
 import { pickLang, translator, applyStrings, langSwitch } from '../../shared/i18n.js';
 import { pickTheme, themeSwitch } from '../../shared/theme.js';
+import { keepCopy } from '../../shared/app.js';
 import { Tips } from '../../shared/tips.js';
 import { quantity } from '../../shared/format.js';
 import { STRINGS } from './strings.js';
@@ -560,6 +561,9 @@ function selftest(id = 'quantum') {
   for (let i = 0; i < mine.W.length; i++) { worst = Math.max(worst, Math.abs(mine.W[i] - view.picture.W[i])); top = Math.max(top, Math.abs(mine.W[i])); }
   return worst / top;
 }
+
+// The site as an app: a copy of it kept by this browser, to open without a network (shared/app.js).
+keepCopy();
 
 // For tools/shot.mjs and for a curious console.
 window.wigner = { sim, act, plane, overlay, controls, numbers, plots, tips, selftest, WATCH, PICTURES, PALETTE, mcRange };

@@ -19,6 +19,7 @@ import { Probe } from './ui/probe.js';
 import { Tips } from '../../shared/tips.js';
 import { pickLang, translator, applyStrings, langSwitch } from '../../shared/i18n.js';
 import { pickTheme, themeSwitch } from '../../shared/theme.js';
+import { keepCopy } from '../../shared/app.js';
 import { STRINGS } from './strings.js';
 
 const RATE = 3;              // time units per second of the clock on the wall, to start with
@@ -759,6 +760,9 @@ start();
 speak(lang);
 layout();                    // again: the panels have their text now, and their size
 requestAnimationFrame((now) => { last = now; frame(now); });
+
+// The site as an app: a copy of it kept by this browser, to open without a network (shared/app.js).
+keepCopy();
 
 // For tools/shot.mjs and for a curious console.
 window.emrad = { sim, act, painter, map, pond, probe, tips, undo, numbers: physicsPanel, STEP, selftest: () => map.selftest(sim), linesSelftest };

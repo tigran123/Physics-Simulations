@@ -12,5 +12,7 @@
 - tests/
 - *.md
 
-# Written by deploy.sh on the server after the copy; the copy must leave it be.
+# Written by deploy.sh on the server after the copy; the copy must leave them be.
+# build.json is the list the service worker keeps its copy by (tools/build-list.mjs).
 P /version.txt
+P /build.json

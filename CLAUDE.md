@@ -4,7 +4,8 @@ The site `https://physics.ddns.net`, on van. The repository's root is the site's
 home page that lists the simulators, and one folder per simulator: `emrad/` (the field of
 a moving charge) and `wigner/` (phase space, classical and quantum). What two simulators
 need is in `shared/`: the frame of a simulator's page (`sim.css`), the languages, the
-themes, the transform, the number formatting, the explanation cards.
+themes, the transform, the number formatting, the explanation cards. And the site is an
+app: `manifest.json`, and a service worker, `sw.js`, at the root.
 
 ## Rules of the house
 
@@ -21,8 +22,9 @@ themes, the transform, the number formatting, the explanation cards.
   `shared/site.css`, with a `[data-theme="dark"]` override; what a simulator draws on a
   canvas or in a shader takes its colours from a palette with an entry for each theme
   (`<simulator>/js/render/palette.js`), whose `back` must equal `--bg`. No colour is written
-  anywhere else. `shared/theme-early.js` is the one script that is not a module, so that
-  it runs before the first paint. A simulator's card picture comes in both themes:
+  anywhere else. `shared/theme-early.js` is the one script of a page that is not a
+  module, so that it runs before the first paint (`sw.js`, the other classic script, is
+  no page's). A simulator's card picture comes in both themes:
   `thumb-light.png`, `thumb-dark.png` (how they are made is in `README.md`).
 - **The physics has no DOM in it.** `<simulator>/js/physics/` is imported by the browser
   and by Node alike, and every formula in it has a test in `<simulator>/tests/` against a
@@ -35,8 +37,8 @@ themes, the transform, the number formatting, the explanation cards.
     npm run check                                        # every motion and scene, in headless Chrome
     node tools/shot.mjs /emrad/ --wait 1500 --shot out/x.png   # then look at the picture
 
-`npm run check` is `tools/check.mjs` (the field simulator) and then `tools/check-wigner.mjs`
-(phase space); either can be run alone.
+`npm run check` is `tools/check.mjs` (the field simulator), then `tools/check-wigner.mjs`
+(phase space), then `tools/check-app.mjs` (the site as an app); each can be run alone.
 
 `npm run check` is the one that catches a shader that has drifted from the JavaScript it
 copies: `emrad/js/render/shaders.js` is `physics/retarded.js` and `physics/field.js` over
@@ -160,8 +162,69 @@ the history integral, which is slow on it. On a machine with a graphics card:
 
     CHROME_FLAGS=--use-angle=gl-egl node tools/shot.mjs "/emrad/?preset=cherenkov" --wait 2000 --shot out/x.png
 
+## The site as an app
+
+Installed from the browser (`manifest.json`, `display: standalone`), the site opens with
+none of the browser's bars, which is what it was made an app for: on a phone they take
+the screen from a simulator. And an app must open without a network, so a service worker
+(`sw.js`, at the root, which is its scope) keeps a copy of the whole site. `shared/app.js`
+is the page's side of it; every page's script calls its `keepCopy()`, and a test holds
+them to that.
+
+- **A copy is one build, whole and checked.** The server says what the site is in
+  `/build.json`: every file with its SHA-256, and a name for the lot. The worker puts a
+  file into a build's cache only once its bytes have that hash, the list last, and only
+  then is that the site's copy. A deploy caught half way, or a connection lost, leaves
+  the copy before it as it was.
+- **The list is rsync's, made at the deploy, and never in the checkout**
+  (`tools/build-list.mjs`, `deploy/deploy.sh`). rsync, with the deploy's own filter, says
+  which files, so nothing is kept in step by hand when a file or a simulator is added.
+  A list served from the checkout would have the worker answer an edited file with its
+  copy of it. With no list the worker keeps nothing and passes every request on, which is
+  how it is on every server the site is worked on.
+- **Every page opened asks the server first**, and waits for the answer, up to `WAIT`, if
+  it has a copy to open meanwhile: online, a new deploy is what opens; offline, the copy.
+  There is no setting for it. `navigator.onLine` is never consulted: Chrome can say
+  offline with the network working.
+- **The copy in use changes only when a page is opened**, never under one that is
+  loading: a page and all it loads are of one build.
+- **A page that is come back to asks too, and opens itself again for a newer build**
+  (`takeNew` in `shared/app.js`). An installed app is come back to far more often than
+  it is opened, and coming back opens no page: until this was done, the worker fetched
+  a deploy and the page on the screen stayed the old one (seen on a phone the day the
+  app was made). Only within `SOON` of being opened or shown, when nobody has done
+  anything on the page yet; later it is under a reader's hands, and waits to be shown
+  again. A simulator's settings are in its address, which is what makes this cheap;
+  the time it has run and a path dragged are not, and go.
+- **No page fetches a file that may be missing**: `shot.mjs` fails a page on a logged 404,
+  and rightly. The worker asks the server, and a page asks the worker (`watch()`).
+- **The home page says where it is from**, at its header's right, under the switches:
+  the site's address, small, which an installed app, having no address bar, shows
+  nowhere else. Not under the title: on a phone the title takes two lines, and the room
+  beside its second is free. It is the address
+  the page has (`location.host`), not a name written down: `shared/theme-early.js` hands
+  it to the stylesheet as `--host`, so that it is there at the first paint.
+- **Online means the site in reach.** The disc after that address
+  (`<html data-net>`) is the worker's word on whether the server answered when last
+  asked, and the browser's word on the network only where no worker has the page. Asked
+  again when the browser's word changes and when the page comes back into view.
+- **The offer to install is the home page's alone**, a line over its header
+  (`<html data-install>`), which `shared/theme-early.js` settles before the first paint,
+  from what was known on the last page. An iPhone makes no offer to hang it on, so there
+  the line is shown from the start and says how. Headless Chrome makes the offer itself,
+  some time after a page has loaded: `check-app.mjs` waits for it before making its own.
+- **The manifest is in English, the one text that is**: a browser reads it without the
+  page. Its colours are the light theme's `--bg`, and a test holds them to it.
+- **The icons are drawn from `shared/icon.svg`** by `tools/icons.mjs`, by hand, after the
+  SVG changes; they are committed.
+- **A box of its own in a line that wraps may go to the next line by itself.** The disc
+  stood after the title at first, an inline-block, and at some widths of the page it
+  did, a word joiner before it or not. Its line, the address's, never wraps (`.host` in
+  `shared/site.css`).
+
 ## Deploying
 
 Pushed from the workstation, not pulled: `deploy/deploy.sh` (`-n` for a dry run) copies
-what `deploy/rsync-filter` lets through to `van:/var/www/physics/`. No root is needed for
-that. The nginx site and the certificate were set up once; `deploy/README.md` says how.
+what `deploy/rsync-filter` lets through to `van:/var/www/physics/`, and then the list of
+it, `build.json`, last. No root is needed for that. The nginx site and the certificate
+were set up once; `deploy/README.md` says how.
