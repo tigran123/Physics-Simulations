@@ -38,6 +38,8 @@ const CASES = [
   'scene=harmonic&rel=1&mc=2',                                 // a well, with the relativistic energy and light made slow
   'scene=relativistic&mc=3&particle=muon&lang=ru',
   'scene=morse&curve=0&levels=0',
+  'scene=quartic&current=1',                                   // the current of W, as arrows
+  'scene=double&current=1&card=0&worker=0',
 ];
 
 for (const query of CASES) {
@@ -61,6 +63,7 @@ for (const query of CASES) {
           negative: pic.obs.negative, negative0: first.obs.negative, energy: pic.obs.energy, energy0: first.obs.energy,
           note: v.note, steps: pic.steps, ms: pic.ms, fine: Math.max(pic.fine.x, pic.fine.p),
           area: pic.obs.area, area0: first.obs.area, curve: pic.curve ? pic.curve.length / 2 : 0, t: pic.t, dt: sim.world.dt,
+          flow: pic.flow ? { n: pic.flow.n, arrows: pic.flow.J.length / 2, moving: Array.from(pic.flow.J).filter((v) => v !== 0).length, still: pic.flow.still.length / 3 } : null,
           tint: Math.max(...here.slice(0, 3).map((c, i) => Math.abs(c - back[i]))),
         });
       }
@@ -93,6 +96,11 @@ for (const query of CASES) {
     if (query.includes('rel=1') && !(Math.abs(r.c - 2) < 1e-9)) fail(`${query}: c is ${r.c}`);
     if (query.includes('mc=3') && !(Math.abs(r.c * r.mass - 3) < 1e-6)) fail(`${query}: mc is ${r.c * r.mass}`);
     if (query.includes('curve=0') && (r.show.curve || r.show.levels)) fail(`${query}: the curves are shown`);
+    for (const p of r.panes) {
+      if (query.includes('current=1') ? !(p.flow && p.flow.arrows === p.flow.n * p.flow.n && p.flow.moving > 50) : p.flow !== null) fail(`${query}, ${p.id}: the current sent with the picture is ${JSON.stringify(p.flow)}`);
+      // A classical current stands still only where a particle would: at most at a well's bottom or a wall's top.
+      if (p.flow && p.id === 'classical' && p.flow.still > 3) fail(`${query}: the classical current has ${p.flow.still} standing places`);
+    }
     for (const e of page.errors) fail(`${query}: ${e}`);
     say(query, `picture ${r.shown}; ${r.panes.map((p) => `${p.id} ${p.ms.toFixed(1)} ms, below nothing ${p.negative.toFixed(3)}`).join('; ')}`);
   } finally {

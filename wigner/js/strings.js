@@ -96,6 +96,8 @@ export const STRINGS = {
     'tip.curve': 'A closed curve drawn round the packet at the start, two of its widths out, and carried along by the classical flow. However it is stretched and wound, the area inside it stays what it was: Liouville\'s theorem. Round a minimum packet that area is exactly one cell of phase space, h = 2πħ. Over the quantum picture the same curve is drawn dashed, to show where classical mechanics would have taken it.',
     'show.levels': 'Curves of equal energy',
     'tip.levels': 'The curve on which the energy is that of the place where the state begins: a classical particle starting there keeps to it for ever. Dashed, where the scene has one, the curve that parts two kinds of motion: through the top of the wall or the hill, or at the energy at which the well lets go.',
+    'show.current': 'The current of W',
+    'tip.current': 'W is neither made nor lost as it moves, so there is a current that carries it: the arrows. Classically it is W times the velocity of the place, and stands still only where a particle would. The quantum current is another matter. Where W is below nothing it runs against the velocity. And it has standing places of its own, marked with a dot where the current goes round and a cross where it is a saddle, which appear and vanish as the state moves. In a harmonic well, and for a free particle, the two currents are the same.',
     'show.lattice': 'Lattice',
     'tip.lattice': 'How many places and momenta the quantum state is kept on. A finer lattice follows a state further and shows finer stripes, and costs four times the arithmetic for twice the fineness.',
 
@@ -268,6 +270,8 @@ export const STRINGS = {
     'tip.curve': 'Замкнутая кривая, проведённая вокруг пакета в начальный момент на расстоянии двух его ширин и переносимая классическим потоком. Как бы её ни растягивало и ни закручивало, площадь внутри остаётся прежней: теорема Лиувилля. Вокруг минимального пакета эта площадь равна ровно одной ячейке фазового пространства, h = 2πħ. Поверх квантовой картины та же кривая показана пунктиром: туда её унесла бы классическая механика.',
     'show.levels': 'Линии равной энергии',
     'tip.levels': 'Линия, на которой энергия такая же, как в точке, где начинается состояние: классическая частица, стартующая там, остаётся на ней навсегда. Пунктиром, где в сцене такая есть, — линия, разделяющая два рода движения: через вершину стенки или барьера, либо при энергии, с которой яма отпускает частицу.',
+    'show.current': 'Ток W',
+    'tip.current': 'При движении W не возникает и не пропадает, значит, есть ток, который её переносит: стрелки. В классической механике это W, умноженная на скорость в данной точке, и он обращается в нуль только там, где покоилась бы частица. Квантовый ток устроен иначе. Там, где W меньше нуля, он направлен против скорости. И у него есть собственные точки покоя, отмеченные кружком, где ток их обходит, и крестом, где это седло; они появляются и исчезают по мере движения состояния. В гармонической яме и для свободной частицы два тока совпадают.',
     'show.lattice': 'Решётка',
     'tip.lattice': 'На скольких значениях координаты и импульса хранится квантовое состояние. Более мелкая решётка дольше следит за состоянием и показывает более тонкие полосы, а вдвое более мелкая стоит вчетверо больше вычислений.',
 

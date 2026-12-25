@@ -135,6 +135,13 @@ units inside (`physics/units.js`).
   a level is one wave function, and is made anew with the constant as it stands.
 - **Light is made slow by `mc`, a momentum**, to be read against the p axis; the engines
   are told c = mc/m. A scene's own c is for an electron.
+- **The current of W** (`physics/current.js`) comes out of Moyal's equation by dividing each
+  bracket by the derivative outside it: slopes of chords where the classical current has
+  slopes, and a test holds it to ∂W/∂t = −div J. It is reckoned by the engines only while
+  it is shown. Its standing places are looked for where the current is appreciable
+  *nearby*, in blocks, never at the place itself, where it is nothing by definition; and
+  a classical current's standing places along a striped W's lines of nothing are no
+  places at all, which is why the classical pane's W must be the one nowhere negative.
 - **The curve** (`physics/tracer.js`) is the classical engine's: points carried by the
   same area-keeping map, with points put in wherever neighbours part or the curve bends,
   or the polygon would cut its corners and its area would not be the curve's. It grows

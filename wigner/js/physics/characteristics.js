@@ -239,6 +239,15 @@ export class Characteristics {
     };
   }
 
+  /** The current that carries W: W times the velocity of the place, { Jx, Jp } on the picture's lattice. */
+  current() {
+    const { nx, np, xs, ps } = this.grid, W = this.W, { kin, scene } = this;
+    const Jx = this.Jx ??= new Float64Array(nx * np), Jp = this.Jp ??= new Float64Array(nx * np);
+    for (let j = 0; j < np; j++) { const v = kin.v(ps[j]); for (let i = 0, o = j * nx; i < nx; i++) Jx[o + i] = v * W[o + i]; }
+    for (let i = 0; i < nx; i++) { const f = -scene.dU(xs[i]); for (let j = 0, o = i; j < np; j++, o += nx) Jp[o] = f * W[o]; }
+    return { Jx, Jp };
+  }
+
   /** Nothing is too fine for points followed one by one. */
   fineness() { return { x: 0, p: 0 }; }
 

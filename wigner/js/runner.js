@@ -86,6 +86,9 @@ export class Runner {
   /** No more of it: the worker is let go. */
   close() { if (this.worker) this.worker.terminate(); this.worker = null; this.local = null; this.pictures.clear(); }
 
+  /** Whether the current of W is to come with each picture. */
+  flow(on) { this.wantsFlow = on; this.#say({ epoch: this.epoch, flow: on }); }
+
   /** Ask for picture k; pictures on the way to it come as they are made. */
   target(k) {
     if (k === this.lastTarget) return;

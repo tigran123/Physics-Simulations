@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Service, AUDIT } from '../js/physics/service.js';
+import { Service, AUDIT, ARROWS } from '../js/physics/service.js';
 import { create } from '../js/physics/engine.js';
 
 function rig() {
@@ -81,4 +81,26 @@ test('now and then it looks whether the lattice still follows', () => {
   const last = out[out.length - 1].message;
   assert.equal(last.k, AUDIT); assert.ok(last.fine.p < 1e-10 && last.fine.x < 1e-10);
   assert.ok(last.ms >= 0 && last.steps >= 1);
+});
+
+test('the current comes with the pictures while it is asked for, and the picture in hand is sent again when it is', () => {
+  const { out, service, drain } = rig();
+  service.handle({ epoch: 1, make: { scene: 'quartic', n: 64 } });
+  service.handle({ epoch: 1, target: 20 }); drain();
+  assert.equal(out[out.length - 1].message.flow, null);
+  const before = out.length;
+  service.handle({ epoch: 1, flow: true });
+  assert.equal(out.length, before + 1, 'sent again');
+  const m = out[out.length - 1].message;
+  assert.equal(m.k, 20); assert.equal(m.flow.n, ARROWS); assert.equal(m.flow.J.length, 2 * ARROWS * ARROWS);
+  assert.ok(m.flow.J.some((v) => v !== 0) && m.flow.still.length % 3 === 0);
+  // Where W is greatest the current along x is W·p there.
+  service.handle({ epoch: 1, target: 21 }); drain();
+  assert.ok(out[out.length - 1].message.flow, 'and with the next');
+  service.handle({ epoch: 1, flow: false });
+  assert.equal(out[out.length - 1].message.flow, null);
+  // The classical engine has one too.
+  service.handle({ epoch: 2, make: { scene: 'quartic', n: 64, quantum: false } });
+  service.handle({ epoch: 2, flow: true });
+  assert.equal(out[out.length - 1].message.flow.J.length, 2 * ARROWS * ARROWS);
 });

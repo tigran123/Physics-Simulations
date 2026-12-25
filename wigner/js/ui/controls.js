@@ -45,7 +45,7 @@ export class Controls {
     $('rel').addEventListener('change', (e) => act.rel(e.target.checked));
     $('mc').addEventListener('input', (e) => act.mc(between(ranges.mc(), Number(e.target.value))));
     $('show-classical').addEventListener('change', (e) => act.classical(e.target.checked));
-    for (const name of ['curve', 'levels']) $(`show-${name}`).addEventListener('change', (e) => act.show(name, e.target.checked));
+    for (const name of ['curve', 'levels', 'current']) $(`show-${name}`).addEventListener('change', (e) => act.show(name, e.target.checked));
     $('lattice').addEventListener('change', (e) => act.lattice(Number(e.target.value)));
     $('rate').addEventListener('input', (e) => act.rate(Number(e.target.value)));
     $('play').addEventListener('click', () => act.playPause());
@@ -135,7 +135,7 @@ export class Controls {
     $('mc').disabled = !sim.rel;
     $('mc').parentElement.classList.toggle('off', !sim.rel);
     $('show-classical').checked = sim.classical;
-    for (const name of ['curve', 'levels']) $(`show-${name}`).checked = sim.show[name];
+    for (const name of ['curve', 'levels', 'current']) $(`show-${name}`).checked = sim.show[name];
     // The curve is the classical engine's: without the classical picture there is none to show.
     $('show-curve').disabled = !sim.classical;
     $('show-curve').parentElement.classList.toggle('off', !sim.classical);

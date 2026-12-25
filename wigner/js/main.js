@@ -59,7 +59,7 @@ const sim = {
   ended: false,                // whether the clock has been stopped at the end of an open scene
   dragging: false,
   panes: [],
-  show: { curve: true, levels: true },         // the curve the classical flow carries; the curves of equal energy
+  show: { curve: true, levels: true, current: false },   // the curve the classical flow carries; the curves of equal energy; the current of W
   curve: null,                 // that curve's points at the moment shown, from the classical pane
   tops: { W: 1, rho: 1, eta: 1, energy: 0, epoch: -1 },   // what is shown at full strength, from the first state
   full: false, units: 'atomic', tips: true, bare: false,
@@ -135,6 +135,7 @@ function readAddress() {
   if (q.get('classical') === '0') sim.classical = false;
   if (q.get('curve') === '0') sim.show.curve = false;
   if (q.get('levels') === '0') sim.show.levels = false;
+  if (q.get('current') === '1') sim.show.current = true;
   if (LATTICES.includes(number('lattice'))) sim.lattice = number('lattice');
   const rate = number('rate');
   if (rate !== null && rate >= 0.25 && rate <= 4) sim.rate = rate;
@@ -169,6 +170,7 @@ function writeAddress() {
     if (!sim.classical) q.set('classical', '0');
     if (!sim.show.curve) q.set('curve', '0');
     if (!sim.show.levels) q.set('levels', '0');
+    if (sim.show.current) q.set('current', '1');
     if (old.has('lattice') || sim.latticeChosen) q.set('lattice', String(sim.lattice));
     if (sim.rate !== 1) q.set('rate', String(sim.rate));
     // The view and the units go into the address only once it has named them: a link
@@ -241,6 +243,7 @@ function setPanes() {
     const view = { id, pane: new Pane(id), runner: new Runner((picture) => plots.note(id, picture), noWorkers), picture: null, note: null };
     // A pane that comes late begins at the beginning and catches the other up.
     view.runner.make(describe(id === 'quantum'), sim.epoch);
+    if (sim.show.current) view.runner.flow(true);
     return view;
   })());
   if (sim.world) for (const view of sim.panes) view.pane.box = seen();
@@ -455,7 +458,12 @@ const act = {
   phase(degrees) { sim.state.phase = degrees; restate(); said(); },
   level(n) { sim.state.level = n; restate(); said(); },
   classical(on) { sim.classical = on; setPanes(); layout(); numbers.refresh(); said(); },
-  show(name, on) { sim.show[name] = on; said(); },
+  // (The current is reckoned by the engines, and only while it is asked for.)
+  show(name, on) {
+    sim.show[name] = on;
+    if (name === 'current') for (const view of sim.panes) view.runner.flow(on);
+    said();
+  },
   lattice(n) { sim.lattice = n; sim.latticeChosen = true; begin(); said(); },
   // Another particle: the same picture, slower by its mass, in a well weaker by it
   // (physics/scenes.js); and with light made slow, mc stays what it was set to.

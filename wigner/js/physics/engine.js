@@ -33,6 +33,7 @@ import { make } from './states.js';
 import { observe, marginals, misfit, fineness } from './observables.js';
 import { physical, defaults } from './scenes.js';
 import { Characteristics, TOLERANCE, MOST_STEPS, STILL } from './characteristics.js';
+import { Current } from './current.js';
 
 export { TOLERANCE, MOST_STEPS };
 
@@ -106,6 +107,12 @@ export class Engine {
 
   observe() { return observe(this.grid, this.W, { T: this.prop.kin.T, U: this.scene.U, hbar: this.hbar }); }
   marginals(rho, eta) { return marginals(this.grid, this.W, rho, eta); }
+  /** The current that carries W (current.js): { Jx, Jp }, on the lattice. */
+  current() {
+    const { mass, hbar, c, quantum } = this.config;
+    this.flow ??= new Current(this.grid, { U: this.scene.U, dU: this.scene.dU, diff: this.scene.diff, m: mass, hbar, c: c === null ? Infinity : c, quantum });
+    return this.flow.compute(this.W, this.Jx ??= new Float64Array(this.grid.size), this.Jp ??= new Float64Array(this.grid.size));
+  }
   /** How much of the state is in waves too fine for the lattice (observables.js). */
   fineness() { return fineness(this.grid, this.W); }
 }

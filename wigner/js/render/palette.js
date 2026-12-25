@@ -23,6 +23,8 @@ export const PALETTE = {
     curve: 'rgba(23, 27, 36, 0.92)',           // the curve carried by the classical flow
     ghost: 'rgba(23, 27, 36, 0.4)',            // the same, over the quantum picture
     level: 'rgba(6, 136, 79, 0.55)',           // a curve of equal energy
+    arrow: 'rgba(23, 27, 36, 0.78)',           // the current of W; and where it stands still
+    still: '#171b24', stillEdge: '#ffffff',
     quantumLine: '#b34700', classicalLine: '#0b62ad',            // the two mechanics, in the plots against time
   },
   dark: {
@@ -44,6 +46,8 @@ export const PALETTE = {
     curve: 'rgba(240, 243, 250, 0.95)',
     ghost: 'rgba(240, 243, 250, 0.42)',
     level: 'rgba(126, 224, 168, 0.5)',
+    arrow: 'rgba(240, 243, 250, 0.8)',
+    still: '#f0f3fa', stillEdge: '#05070c',
     quantumLine: '#ffb070', classicalLine: '#7fc4ff',
   },
 };

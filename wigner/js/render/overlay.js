@@ -52,6 +52,7 @@ export class Overlay {
         if (view.picture) { this.above(view, sim); this.beside(view, sim); }
       }
       if (!sim.bare && sim.show.levels) this.levels(pane, sim);
+      if (sim.show.current && view.picture && view.picture.flow) this.flow(pane, sim, view.picture.flow);
       if (sim.show.curve && sim.curve) this.curve(pane, sim, view.id === 'classical');
       this.frame(pane);
       if (!sim.bare && (sim.shown === 0 || sim.dragging)) this.handle(pane, sim);
@@ -240,6 +241,51 @@ export class Overlay {
     ctx.strokeStyle = own ? c.curve : c.ghost; ctx.lineWidth = own ? 1.25 : 1;
     if (!own) ctx.setLineDash([4, 3]);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * The current of W (physics/current.js) as arrows, and the places where it stands
+   * still.  An arrow points where the current goes on the screen (x and p being
+   * different things, a direction in the plane is only a direction on a drawing of it),
+   * and is as long as the square root of the current's strength, so that the weak parts
+   * of it are seen beside the strong.  A standing place is a dot where the current goes
+   * round it, or out of it, or into it, and a cross where it is a saddle.
+   */
+  flow(pane, sim, flow) {
+    const { ctx, c } = this, r = pane.plot, { n, J, still } = flow, { x: [xa, xb], p: [pa, pb] } = sim.world.box;
+    const kx = r.w / (pane.box.x[1] - pane.box.x[0]), kp = r.h / (pane.box.p[1] - pane.box.p[0]);
+    let top = 0;
+    for (let i = 0; i < n * n; i++) top = Math.max(top, Math.hypot(J[2 * i] * kx, J[2 * i + 1] * kp));
+    if (!top) return;
+    const cell = Math.min((r.w * (xb - xa)) / ((pane.box.x[1] - pane.box.x[0]) * n), (r.h * (pb - pa)) / ((pane.box.p[1] - pane.box.p[0]) * n));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+    ctx.strokeStyle = c.arrow; ctx.fillStyle = c.arrow; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const vx = J[2 * (b * n + a)] * kx, vy = -J[2 * (b * n + a) + 1] * kp, size = Math.hypot(vx, vy) / top;
+      const len = 0.95 * cell * Math.sqrt(size);
+      if (len < 2.5) continue;
+      const ux = vx / (size * top), uy = vy / (size * top);
+      const sx = pane.sx(xa + ((a + 0.5) * (xb - xa)) / n), sy = pane.sy(pa + ((b + 0.5) * (pb - pa)) / n);
+      const x0 = sx - 0.5 * len * ux, y0 = sy - 0.5 * len * uy, x1 = sx + 0.5 * len * ux, y1 = sy + 0.5 * len * uy, head = Math.min(4, 0.45 * len);
+      ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      ctx.moveTo(x1 - head * (ux + 0.6 * uy), y1 - head * (uy - 0.6 * ux)); ctx.lineTo(x1, y1); ctx.lineTo(x1 - head * (ux - 0.6 * uy), y1 - head * (uy + 0.6 * ux));
+    }
+    ctx.stroke();
+    for (let i = 0; i < still.length; i += 3) {
+      const sx = pane.sx(still[i]), sy = pane.sy(still[i + 1]);
+      if (still[i + 2] > 0) {
+        ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, 2 * Math.PI);
+        ctx.fillStyle = c.still; ctx.fill(); ctx.strokeStyle = c.stillEdge; ctx.lineWidth = 1; ctx.stroke();
+      } else {
+        for (const [colour, width] of [[c.stillEdge, 3.5], [c.still, 1.6]]) {
+          ctx.beginPath(); ctx.moveTo(sx - 3.5, sy - 3.5); ctx.lineTo(sx + 3.5, sy + 3.5); ctx.moveTo(sx - 3.5, sy + 3.5); ctx.lineTo(sx + 3.5, sy - 3.5);
+          ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke();
+        }
+      }
+    }
     ctx.restore();
   }
 
