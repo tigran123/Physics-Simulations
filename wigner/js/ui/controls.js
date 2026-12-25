@@ -3,18 +3,23 @@
 
 import { SCENES, SCENE_IDS } from '../physics/scenes.js';
 import { KINDS } from '../physics/states.js';
+import { scales } from '../physics/units.js';
+import { quantity } from '../../../shared/format.js';
 
 const $ = (id) => document.getElementById(id);
 
 export class Controls {
   /**
    * act: { scene(id), param(name, value), kind(id), sx(v), phase(degrees), level(n),
-   *        classical(on), lattice(n), rate(r), playPause(), step(), back(), reverse(),
+   *        particle(id), hbar(v), rel(on), mc(v),
+   *        classical(on), show(name, on), lattice(n), rate(r), playPause(), step(), back(), reverse(),
    *        reset(), panel(open), view(full) }
    */
-  constructor(sim, act) {
+  /** `ranges`: { hbar: [least, most], mc: () => [least, most] }, the two sliders that run evenly in the logarithm. */
+  constructor(sim, act, ranges) {
     this.sim = sim;
     this.act = act;
+    this.ranges = ranges;
     this.t = (key) => key;
     this.lang = 'en';
 
@@ -33,7 +38,14 @@ export class Controls {
     $('sx').addEventListener('input', (e) => act.sx(Number(e.target.value)));
     $('phase').addEventListener('input', (e) => act.phase(Number(e.target.value)));
     $('level').addEventListener('input', (e) => act.level(Number(e.target.value)));
+    for (const b of $('particle').querySelectorAll('button')) b.addEventListener('click', () => act.particle(b.dataset.particle));
+    // Both sliders run from 0 to 1 over their range, evenly in the logarithm.
+    const between = ([lo, hi], u) => Number((lo * (hi / lo) ** u).toPrecision(3));
+    $('hbar').addEventListener('input', (e) => act.hbar(between(ranges.hbar, Number(e.target.value))));
+    $('rel').addEventListener('change', (e) => act.rel(e.target.checked));
+    $('mc').addEventListener('input', (e) => act.mc(between(ranges.mc(), Number(e.target.value))));
     $('show-classical').addEventListener('change', (e) => act.classical(e.target.checked));
+    for (const name of ['curve', 'levels']) $(`show-${name}`).addEventListener('change', (e) => act.show(name, e.target.checked));
     $('lattice').addEventListener('change', (e) => act.lattice(Number(e.target.value)));
     $('rate').addEventListener('input', (e) => act.rate(Number(e.target.value)));
     $('play').addEventListener('click', () => act.playPause());
@@ -48,6 +60,12 @@ export class Controls {
   /** A number the way the language writes it: 0.85 or 0,85. */
   num(x, digits = 2) {
     return x.toLocaleString(this.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+
+  /** A momentum in the units chosen, to three figures: for mc. */
+  momentum(p) {
+    const s = scales(this.sim.units);
+    return quantity(p * s.momentum, this.t(`unit.${s.units.momentum}`), this.lang, { prefix: s.prefix });
   }
 
   setLanguage(t, lang) {
@@ -107,7 +125,20 @@ export class Controls {
     $('level-out').textContent = String(sim.state.level);
     $('level-row').classList.toggle('off', sim.state.kind !== 'number');
     $('level').disabled = sim.state.kind !== 'number';
+    for (const b of $('particle').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.particle === sim.particle));
+    const where = ([lo, hi], v) => Math.log(v / lo) / Math.log(hi / lo);
+    $('hbar').value = where(this.ranges.hbar, sim.hbar);
+    $('hbar-out').textContent = '×' + this.num(sim.hbar, 2);
+    $('rel').checked = sim.rel;
+    $('mc').value = where(this.ranges.mc(), Math.min(this.ranges.mc()[1], Math.max(this.ranges.mc()[0], sim.mc)));
+    $('mc-out').textContent = this.momentum(sim.mc);
+    $('mc').disabled = !sim.rel;
+    $('mc').parentElement.classList.toggle('off', !sim.rel);
     $('show-classical').checked = sim.classical;
+    for (const name of ['curve', 'levels']) $(`show-${name}`).checked = sim.show[name];
+    // The curve is the classical engine's: without the classical picture there is none to show.
+    $('show-curve').disabled = !sim.classical;
+    $('show-curve').parentElement.classList.toggle('off', !sim.classical);
     $('lattice').value = String(sim.lattice);
     $('rate').value = sim.rate;
     $('rate-out').textContent = '×' + this.num(sim.rate, 2);

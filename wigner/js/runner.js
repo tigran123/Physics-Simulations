@@ -9,7 +9,7 @@ import { Service } from './physics/service.js';
 const KEEP = 12;              // pictures kept, either side of the one shown
 
 export class Runner {
-  /** onPicture(): something has come.  `own`: run on this thread, no worker. */
+  /** onPicture(picture): one has come.  `own`: run on this thread, no worker. */
   constructor(onPicture, own = false) {
     this.onPicture = onPicture;
     this.epoch = 0;
@@ -56,7 +56,7 @@ export class Runner {
       this.awaiting = false;
       if (this.next) { const request = this.next; this.next = null; this.#begin(request); }
     }
-    this.onPicture();
+    this.onPicture(picture);
   }
 
   /**

@@ -125,9 +125,20 @@ units inside (`physics/units.js`).
   without workers runs it (`?worker=0`). The page shows of each pane the picture of the
   same moment, and never asks for more pictures ahead than it keeps, or the ones between
   are lost. `window.wigner.selftest()` makes the picture on the page's own thread and
-  compares: they must be equal, not close.
+  compares: they must be equal, not close. The plots against time keep the numbers of
+  every picture that arrives, shown or not: a clock run fast shows one in several.
 - **A scene is written for an electron**, and serves any mass by a law of scaling
   (`physical()` in `scenes.js`): the potential weaker by the mass, time slower by it.
+- **Planck's constant scaled down leaves a packet what it was** (`spec()` in `main.js`
+  gives it the width in p of the real constant): the first state is then a mixture, and
+  the quantum picture tends to the classical, which is the point of the slider. A cat or
+  a level is one wave function, and is made anew with the constant as it stands.
+- **Light is made slow by `mc`, a momentum**, to be read against the p axis; the engines
+  are told c = mc/m. A scene's own c is for an electron.
+- **The curve** (`physics/tracer.js`) is the classical engine's: points carried by the
+  same area-keeping map, with points put in wherever neighbours part or the curve bends,
+  or the polygon would cut its corners and its area would not be the curve's. It grows
+  until `MOST_POINTS`; after that it is only carried.
 - **The test's Schrödinger equation keeps ψ on a wider line than the box**
   (`tests/schrodinger.js`): ψ falls off as the square root of W does, and a box that
   holds W to a millionth holds ψ to a thousandth.

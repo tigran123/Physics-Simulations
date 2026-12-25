@@ -14,10 +14,12 @@
 //
 // A picture out:
 //
-//   { epoch, k, t, W, rho, eta, obs, fine, steps, error, ms }
+//   { epoch, k, t, W, rho, eta, curve, obs, fine, steps, error, ms }
 //
 // W and the two densities as 32-bit numbers, for a texture and two curves, and handed
-// over, not copied; the numbers in `obs` in double, as the engine reckons them.
+// over, not copied; the numbers in `obs` in double, as the engine reckons them.  `curve`
+// is the classical engine's own: the curve it carries round the packet (tracer.js), as
+// x, p, x, p, …, or null.
 
 import { create } from './engine.js';
 
@@ -82,9 +84,10 @@ export class Service {
   #send() {
     const e = this.engine, W = new Float32Array(e.W);
     const m = e.marginals(), rho = new Float32Array(m.rho), eta = new Float32Array(m.eta);
+    const curve = e.curve ? e.curve.packed() : null;
     this.post({
-      epoch: this.epoch, k: e.k, t: e.t, W, rho, eta,
+      epoch: this.epoch, k: e.k, t: e.t, W, rho, eta, curve,
       obs: e.observe(), fine: this.fine, steps: e.steps, error: e.error, ms: this.ms,
-    }, [W.buffer, rho.buffer, eta.buffer]);
+    }, curve ? [W.buffer, rho.buffer, eta.buffer, curve.buffer] : [W.buffer, rho.buffer, eta.buffer]);
   }
 }

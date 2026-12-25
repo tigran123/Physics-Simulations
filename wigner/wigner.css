@@ -19,6 +19,14 @@ body.grabbing #draw { cursor: grabbing; }
 .readouts.two dd.unit { text-align: left; color: var(--muted); font-family: var(--font); font-size: 0.78rem; }
 .readouts.two { margin-bottom: 0.7rem; }
 
+/* The plots against time, and in the formulae the classical part and what quantum mechanics adds. */
+#plot-x, #plot-neg { width: 100%; height: 96px; }
+.f-cl { color: var(--f-vel); }
+.f-qu { color: var(--f-rad); }
+
+/* Three particles in a row: a name and its symbol on one line, in either language. */
+#particle button { white-space: nowrap; font-size: 0.72rem; padding-left: 0.1rem; padding-right: 0.1rem; }
+
 /* Time running backward: the button is held down while it does. */
 .round[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 

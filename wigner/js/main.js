@@ -15,7 +15,7 @@ import { SCENES, SCENE_IDS, defaults, physical } from './physics/scenes.js';
 import { KINDS } from './physics/states.js';
 import { WATCH } from './physics/observables.js';
 import { Service } from './physics/service.js';
-import { scales, SYSTEMS } from './physics/units.js';
+import { scales, SYSTEMS, PARTICLES, PARTICLE_IDS, C_AU } from './physics/units.js';
 import { Runner } from './runner.js';
 import { Plane } from './render/plane.js';
 import { Overlay } from './render/overlay.js';
@@ -23,6 +23,8 @@ import { Pane } from './render/pane.js';
 import { PALETTE } from './render/palette.js';
 import { Controls } from './ui/controls.js';
 import { Numbers } from './ui/numbers.js';
+import { Plots } from './ui/plots.js';
+import { showFormulae } from './ui/formulas.js';
 
 const KEPT = 'wigner';         // where the reader's choices of view and units are remembered
 const SCENE = 'quartic';       // the scene a plain address begins with
@@ -32,6 +34,7 @@ const AHEAD = 8;               // pictures asked for beyond the one shown, at mo
 const LATTICES = [128, 256, 512];
 const SX = [0.2, 2];           // the widths a packet may be given
 const STRIP = 1.6;             // a density's strip is this many times as high as the first state's density
+const HBAR = [0.1, 1];         // how far Planck's constant may be scaled down
 
 const q0 = new URLSearchParams(location.search);
 const sim = {
@@ -45,7 +48,10 @@ const sim = {
   classical: true,
   // A small screen is a phone's, and a phone's processor is given a quarter of the work.
   lattice: Math.min(window.screen.width, window.screen.height) < 600 ? 128 : 256,
-  mass: 1, hbar: 1, c: null,
+  // Who the particle is; Planck's constant as a share of the real one; and the energy:
+  // p²/2m, or with `rel` the relativistic one, light made so slow that mc is `mc` (a
+  // momentum, to be read against the p axis; really it is 137 for an electron).
+  particle: 'electron', mass: 1, hbar: 1, rel: false, mc: C_AU, c: null,
   paused: false, reverse: false, rate: 1,
   shown: 0,                    // the picture on the screen, counted from the beginning
   want: null,                  // the picture being stepped to, while the clock is stopped
@@ -53,6 +59,8 @@ const sim = {
   ended: false,                // whether the clock has been stopped at the end of an open scene
   dragging: false,
   panes: [],
+  show: { curve: true, levels: true },         // the curve the classical flow carries; the curves of equal energy
+  curve: null,                 // that curve's points at the moment shown, from the classical pane
   tops: { W: 1, rho: 1, eta: 1, energy: 0, epoch: -1 },   // what is shown at full strength, from the first state
   full: false, units: 'atomic', tips: true, bare: false,
   zoom: 1,                     // how many times closer than the whole box the planes are shown: ?zoom=, for a card's picture
@@ -84,8 +92,17 @@ function keep() {
   try { localStorage.setItem(KEPT, JSON.stringify({ full: sim.full, units: sim.units, tips: sim.tips })); } catch { /* as above */ }
 }
 
-/** The speed of light a scene wants, if it is one with the relativistic energy. */
-const lightOf = (id) => (SCENES[id].defaults && SCENES[id].defaults.relativistic ? SCENES[id].defaults.c : null);
+/** The energy a scene wants: the relativistic one, with light made slow, if it says so. */
+function lightOf(id) {
+  const d = SCENES[id].defaults;
+  sim.rel = Boolean(d && d.relativistic);
+  sim.mc = sim.rel ? d.c : C_AU * sim.mass;                  // a scene's own c is for an electron, whose mc is that number
+  light();
+}
+/** The speed of light as the engines are told it: mc over the mass, or none for p²/2m. */
+function light() { sim.c = sim.rel ? sim.mc / sim.mass : null; }
+/** How slow light may be made: until mc is an eighth of the height, in p, of the scene's box as it is for p²/2m. */
+const mcRange = () => [physical(sim.scene, sim.params[sim.scene], sim.mass).box.p[1] / 8, C_AU * sim.mass];
 
 // The address says what is on the screen, so that a link to it shows the same.
 function readAddress() {
@@ -96,8 +113,16 @@ function readAddress() {
     const v = number(name);
     if (v !== null) sim.params[sim.scene][name] = Math.min(def.max, Math.max(def.min, v));
   }
-  sim.c = lightOf(sim.scene);
+  if (PARTICLE_IDS.includes(q.get('particle'))) { sim.particle = q.get('particle'); sim.mass = PARTICLES[sim.particle].mass; }
+  const hbar = number('hbar');
+  if (hbar !== null && hbar >= HBAR[0] && hbar <= HBAR[1]) sim.hbar = hbar;
+  lightOf(sim.scene);
   world();
+  if (q.has('rel')) sim.rel = q.get('rel') === '1';
+  const mc = number('mc');
+  if (mc !== null && mc > 0) sim.mc = Math.min(mcRange()[1], Math.max(mcRange()[0], mc));
+  light();
+  world();                     // again: with the relativistic energy a well's box is taller
   ownPacket();
   const s = sim.state, { box } = sim.world;
   if (KINDS.includes(q.get('state')) && (q.get('state') !== 'number' || sim.scene === 'harmonic')) s.kind = q.get('state');
@@ -108,6 +133,8 @@ function readAddress() {
   if (phase !== null) s.phase = ((phase % 360) + 360) % 360;
   if (level !== null) s.level = Math.min(8, Math.max(0, Math.round(level)));
   if (q.get('classical') === '0') sim.classical = false;
+  if (q.get('curve') === '0') sim.show.curve = false;
+  if (q.get('levels') === '0') sim.show.levels = false;
   if (LATTICES.includes(number('lattice'))) sim.lattice = number('lattice');
   const rate = number('rate');
   if (rate !== null && rate >= 0.25 && rate <= 4) sim.rate = rate;
@@ -134,7 +161,14 @@ function writeAddress() {
     if (sim.own) { q.set('x0', String(s.x0)); q.set('p0', String(s.p0)); q.set('sx', String(s.sx)); }
     if (s.kind === 'cat' && s.phase) q.set('phase', String(s.phase));
     if (s.kind === 'number') q.set('level', String(s.level));
+    if (sim.particle !== 'electron') q.set('particle', sim.particle);
+    if (sim.hbar !== 1) q.set('hbar', String(sim.hbar));
+    const usual = SCENES[sim.scene].defaults || {};
+    if (sim.rel !== Boolean(usual.relativistic)) q.set('rel', sim.rel ? '1' : '0');
+    if (sim.rel && sim.mc !== (usual.relativistic ? usual.c : C_AU * sim.mass)) q.set('mc', String(Number(sim.mc.toPrecision(4))));
     if (!sim.classical) q.set('classical', '0');
+    if (!sim.show.curve) q.set('curve', '0');
+    if (!sim.show.levels) q.set('levels', '0');
     if (old.has('lattice') || sim.latticeChosen) q.set('lattice', String(sim.lattice));
     if (sim.rate !== 1) q.set('rate', String(sim.rate));
     // The view and the units go into the address only once it has named them: a link
@@ -152,7 +186,7 @@ function writeAddress() {
 
 /** The scene as physics has it, for the sliders as they stand. */
 function world() {
-  sim.world = physical(sim.scene, sim.params[sim.scene], sim.mass);
+  sim.world = physical(sim.scene, sim.params[sim.scene], sim.mass, sim.c);
   for (const view of sim.panes) view.pane.box = seen();
 }
 
@@ -170,9 +204,13 @@ function ownPacket() {
 }
 
 /** The state as an engine is told it. */
+// (A packet, and each packet of a mixture, is given the width in p that goes with its
+// width in x for the real Planck's constant: scaled down, the constant leaves the first
+// state what it was, which is then no longer a pure one.  A cat and a level are states
+// of one wave function, and are made with the constant as it stands.)
 const spec = () => {
   const s = sim.state;
-  return { kind: s.kind, x0: s.x0, p0: s.p0, sx: s.sx, phase: (s.phase * Math.PI) / 180, n: s.level };
+  return { kind: s.kind, x0: s.x0, p0: s.p0, sx: s.sx, sp: 1 / (2 * s.sx), phase: (s.phase * Math.PI) / 180, n: s.level };
 };
 // The classical picture is made of points followed one by one, and a whorl wants all
 // the fineness it can be given: it is drawn on a lattice of at least 256 a side, whatever
@@ -200,7 +238,7 @@ function setPanes() {
   const ids = sim.classical ? ['quantum', 'classical'] : ['quantum'];
   for (const view of sim.panes) if (!ids.includes(view.id)) view.runner.close();
   sim.panes = ids.map((id) => sim.panes.find((v) => v.id === id) || (() => {
-    const view = { id, pane: new Pane(id), runner: new Runner(() => {}, noWorkers), picture: null, note: null };
+    const view = { id, pane: new Pane(id), runner: new Runner((picture) => plots.note(id, picture), noWorkers), picture: null, note: null };
     // A pane that comes late begins at the beginning and catches the other up.
     view.runner.make(describe(id === 'quantum'), sim.epoch);
     return view;
@@ -259,6 +297,8 @@ function frame(now) {
     if (first && view.id === 'quantum' && sim.tops.epoch !== first.epoch) scale(first);
     view.runner.prune(sim.shown);
   }
+  const classical = sim.panes.find((view) => view.id === 'classical');
+  sim.curve = classical && classical.picture ? classical.picture.curve : null;
   watch();
   const c = PALETTE[sim.theme];
   const part = [0.5 - 0.5 / sim.zoom, 0.5 - 0.5 / sim.zoom, 1 / sim.zoom, 1 / sim.zoom];
@@ -267,6 +307,7 @@ function frame(now) {
   const s = scales(sim.units);
   controls.clock(quantity(sim.shown * sim.world.dt * s.time, sim.t(`unit.${s.units.time}`), sim.lang, { prefix: s.prefix, digits: 4 }).replace('-', '−'));
   numbers.update();
+  plots.update();
   requestAnimationFrame(frame);
 }
 
@@ -382,12 +423,12 @@ window.addEventListener('keydown', (e) => {
 
 // -------------------------------------------------------------- the controls
 
-const said = () => { controls.refresh(); writeAddress(); };
+const said = () => { controls.refresh(); formulae(); writeAddress(); };
 const act = {
   scene(id) {
     if (id === sim.scene) return;
     sim.scene = id;
-    sim.c = lightOf(id);
+    lightOf(id);
     if (sim.state.kind === 'number' && id !== 'harmonic') sim.state.kind = 'packet';
     world();
     ownPacket();
@@ -414,7 +455,19 @@ const act = {
   phase(degrees) { sim.state.phase = degrees; restate(); said(); },
   level(n) { sim.state.level = n; restate(); said(); },
   classical(on) { sim.classical = on; setPanes(); layout(); numbers.refresh(); said(); },
+  show(name, on) { sim.show[name] = on; said(); },
   lattice(n) { sim.lattice = n; sim.latticeChosen = true; begin(); said(); },
+  // Another particle: the same picture, slower by its mass, in a well weaker by it
+  // (physics/scenes.js); and with light made slow, mc stays what it was set to.
+  particle(id) {
+    const real = sim.mc === C_AU * sim.mass;
+    sim.particle = id; sim.mass = PARTICLES[id].mass;
+    if (real) sim.mc = C_AU * sim.mass;
+    light(); world(); begin(); numbers.refresh(); said();
+  },
+  hbar(v) { sim.hbar = v; begin(); said(); },
+  rel(on) { sim.rel = on; light(); world(); begin(); said(); },
+  mc(v) { sim.mc = v; light(); world(); begin(); said(); },
   rate(r) { sim.rate = r; said(); },
   playPause() { sim.paused = !sim.paused; sim.want = null; said(); },
   // One picture on, or back: computed either way, for the method runs backward as well
@@ -431,6 +484,8 @@ const act = {
     Object.assign(sim.params[sim.scene], defaults(sim.scene));
     Object.assign(sim.state, { kind: 'packet', phase: 0, level: 1 });
     sim.rate = 1; sim.reverse = false;
+    sim.particle = 'electron'; sim.mass = 1; sim.hbar = 1;
+    lightOf(sim.scene);
     world();
     ownPacket();
     begin();
@@ -450,8 +505,10 @@ const act = {
 
 readKept();
 readAddress();
-const controls = new Controls(sim, act);
+const controls = new Controls(sim, act, { hbar: HBAR, mc: mcRange });
 const numbers = new Numbers(sim, act);
+const plots = new Plots(sim);
+const formulae = () => { if (sim.full) showFormulae(document.getElementById('formulae'), sim, sim.t); };
 const tips = new Tips(document.getElementById('tip'), sim.tips);
 
 function speak(lang) {
@@ -461,6 +518,7 @@ function speak(lang) {
   document.title = t('title');
   controls.setLanguage(t, lang);
   numbers.setLanguage(t, lang);
+  formulae();
   tips.setLanguage(t);
 }
 
@@ -496,4 +554,4 @@ function selftest(id = 'quantum') {
 }
 
 // For tools/shot.mjs and for a curious console.
-window.wigner = { sim, act, plane, overlay, controls, numbers, tips, selftest, WATCH, PICTURES, PALETTE };
+window.wigner = { sim, act, plane, overlay, controls, numbers, plots, tips, selftest, WATCH, PICTURES, PALETTE, mcRange };

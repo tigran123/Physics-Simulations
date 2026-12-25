@@ -60,8 +60,27 @@
     </div>
   </section>
   <section>
+    <h2 data-i18n="section.world"></h2>
+    <div class="presets three particles" id="particle" role="group" data-tip="tip.particle">
+      <button type="button" data-particle="electron"><span data-i18n="particle.electron"></span> <i class="sym">e<sup>−</sup></i></button>
+      <button type="button" data-particle="muon"><span data-i18n="particle.muon"></span> <i class="sym">μ<sup>−</sup></i></button>
+      <button type="button" data-particle="proton"><span data-i18n="particle.proton"></span> <i class="sym">p</i></button>
+    </div>
+    <div class="slider">
+      <label for="hbar" data-i18n="world.hbar" data-tip="tip.hbar"></label><output id="hbar-out"></output>
+      <input type="range" id="hbar" min="0" max="1" step="0.01">
+    </div>
+    <label class="check"><input type="checkbox" id="rel"><span data-i18n="world.rel" data-tip="tip.rel"></span></label>
+    <div class="slider">
+      <label for="mc" data-i18n="world.mc" data-tip="tip.mc"></label><output id="mc-out"></output>
+      <input type="range" id="mc" min="0" max="1" step="0.005">
+    </div>
+  </section>
+  <section>
     <h2 data-i18n="section.show"></h2>
     <label class="check"><input type="checkbox" id="show-classical"><span data-i18n="show.classical" data-tip="tip.classical"></span></label>
+    <label class="check"><input type="checkbox" id="show-curve"><span data-i18n="show.curve" data-tip="tip.curve"></span></label>
+    <label class="check"><input type="checkbox" id="show-levels"><span data-i18n="show.levels" data-tip="tip.levels"></span></label>
     <div class="row">
       <label for="lattice" data-i18n="show.lattice" data-tip="tip.lattice"></label>
       <select id="lattice">
@@ -88,9 +107,20 @@
     </div>
   </section>
   <section>
+    <h2 data-i18n="section.plots"></h2>
+    <h3 data-i18n="plot.x" data-tip="tip.plot.x"></h3>
+    <canvas id="plot-x" class="plot"></canvas>
+    <h3 data-i18n="plot.neg" data-tip="tip.plot.neg"></h3>
+    <canvas id="plot-neg" class="plot"></canvas>
+  </section>
+  <section>
     <h2 data-i18n="section.method"></h2>
     <div class="heads" aria-hidden="true"><span></span><span data-i18n="col.quantum"></span><span data-i18n="col.classical"></span><span></span></div>
     <dl class="readouts two" id="method"></dl>
+  </section>
+  <section>
+    <h2 data-i18n="section.formulae"></h2>
+    <div class="formulae" id="formulae"></div>
   </section>
 </aside>
 

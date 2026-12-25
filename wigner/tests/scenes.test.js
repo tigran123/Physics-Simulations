@@ -114,3 +114,18 @@ test('a heavier particle: the same picture, slower by the mass, in a well weaker
   c.advance(60); d.advance(60);
   assert.ok(misfit(c.W, d.W) > 0.1);
 });
+
+test('with the relativistic energy a well\'s box is taller, and holds its state as before', () => {
+  const plain = physical('harmonic'), slow = physical('harmonic', defaults('harmonic'), 1, 2);
+  close(slow.box.p[1] / plain.box.p[1], Math.sqrt(1 + (plain.box.p[1] / 4) ** 2), 1e-12, 'by √(1 + (P/2mc)²)');
+  assert.deepEqual(slow.box.x, plain.box.x);
+  assert.deepEqual(physical('barrier', defaults('barrier'), 1, 2).box, physical('barrier').box, 'where nothing holds the particle the box is as given');
+  for (const [scene, c] of [['harmonic', 2], ['quartic', 3], ['double', 1.5]]) {
+    const e = create({ scene, c, n: 128 });
+    let edge = 0;
+    for (let k = 0; k < 6; k++) { e.advance(64); const o = e.observe(); edge = Math.max(edge, o.edgeX, o.edgeP); }
+    assert.ok(edge < WATCH.edge, `${scene} with c = ${c}: at the edge, ${edge}`);
+  }
+  // A heavier particle with the same mc: the same box, the same picture.
+  assert.deepEqual(physical('harmonic', defaults('harmonic'), 4, 0.5).box, slow.box);
+});

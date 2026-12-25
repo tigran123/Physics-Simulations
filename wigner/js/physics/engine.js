@@ -40,7 +40,7 @@ export class Engine {
   constructor(config) {
     const { scene, params = defaults(scene), mass = 1, hbar = 1, c = null, quantum = true, n = 256, state = null } = config;
     this.config = { scene, params, mass, hbar, c, quantum, n, state };
-    this.scene = physical(scene, params, mass);
+    this.scene = physical(scene, params, mass, c);
     this.grid = new Grid({ x: this.scene.box.x, p: this.scene.box.p, nx: n });
     this.hbar = hbar;
     this.prop = new Propagator(this.grid, {

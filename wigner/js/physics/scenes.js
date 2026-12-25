@@ -21,6 +21,8 @@
 //                 state that is not a minimum packet
 //   centre        the place a cat's second packet is mirrored through
 //   omega         for a well with a bottom, the frequency of small swings about it
+//   top           where there is one, the energy that parts two kinds of orbit: the top
+//                 of a wall or a hill, the energy at which a well lets go
 //
 // and of the scene itself: `wrap`, true where the potential repeats and the box is one
 // turn of it, so that the box being a ring in x (grid.js) is the truth; `open`, where
@@ -131,7 +133,7 @@ export const SCENES = {
         u, du: (x) => ((4 * h * x) / (a * a)) * ((x * x) / (a * a) - 1),
         diff: (x, s) => ((8 * h * x * s) / (a * a)) * ((x * x + s * s) / (a * a) - 1),
         box: fit(u, packet, -16, 16), dt: (2 * Math.PI) / omega / 128, period: (2 * Math.PI) / omega,
-        packet, centre: 0, omega,
+        packet, centre: 0, omega, top: h,
       };
     },
   },
@@ -153,7 +155,7 @@ export const SCENES = {
         u, du: (x) => V * Math.sin(x), diff: (x, s) => 2 * V * Math.sin(x) * Math.sin(s),
         box: { x: [-Math.PI, Math.PI], p: fit(u, packet, -Math.PI, Math.PI).p },
         dt: (2 * Math.PI) / Math.sqrt(V) / 128, period: (2 * Math.PI) / Math.sqrt(V),
-        packet, centre: 0, omega: Math.sqrt(V),
+        packet, centre: 0, omega: Math.sqrt(V), top: V,
       };
     },
   },
@@ -169,7 +171,7 @@ export const SCENES = {
       // the two parts it is split into are far apart in the end, and the fringes between
       // them fine, and a box no taller than it need be leaves the lattice most to draw them with.
       box: { x: [-16, 16], p: [-4.2, 4.2] }, dt: 0.05, period: 6.4,
-      packet: { x0: -8, p0: 2.2, sx: 1.6 }, centre: 0,
+      packet: { x0: -8, p0: 2.2, sx: 1.6 }, centre: 0, top: h,
     }),
   },
 
@@ -185,7 +187,7 @@ export const SCENES = {
         u, du: (x) => { const e = Math.exp(-a * x); return 2 * D * a * e * (1 - e); },
         diff: (x, s) => D * (4 * Math.exp(-a * x) * Math.sinh(a * s) - 2 * Math.exp(-2 * a * x) * Math.sinh(2 * a * s)),
         box: fit(u, packet, -12, 40, 0.97 * D), dt: (2 * Math.PI) / omega / 128, period: (2 * Math.PI) / omega,
-        packet, centre: 0, omega,
+        packet, centre: 0, omega, top: D,
       };
     },
   },
@@ -221,16 +223,26 @@ export function clampParam(id, name, value) {
 
 /**
  * The scene for a particle of mass m: the same picture, the potential weaker by m and
- * the pictures m times further apart in time.  Returns the scene's own description with
- * { U, dU, diff, dt, period, omega } in place of { u, du, diff, dt, period, omega }.
+ * the pictures m times further apart in time.  `c`: the speed of light, where the energy
+ * is the relativistic one.  Returns the scene's own description with
+ * { U, dU, diff, dt, period, omega, top } in place of { u, du, diff, dt, period, omega, top }.
  */
-export function physical(id, params = defaults(id), m = 1) {
+export function physical(id, params = defaults(id), m = 1, c = null) {
   const scene = SCENES[id], s = scene.make(params), one = m === 1;
+  // With the relativistic energy (c given) a well's box is made taller.  The same kinetic
+  // energy K is then more momentum, √(2mK)·√(1 + K/2mc²), than p²/2m has it, and a box
+  // fitted to hold the one would let the other out at the top.
+  let box = s.box;
+  if (c !== null && !scene.open) {
+    const P = box.p[1], grow = Math.sqrt(1 + (P / (2 * m * c)) ** 2);
+    box = { x: box.x, p: [box.p[0] * grow, P * grow] };
+  }
   return {
-    id, wrap: Boolean(scene.wrap), open: Boolean(scene.open), box: s.box, packet: s.packet, centre: s.centre ?? 0,
+    id, wrap: Boolean(scene.wrap), open: Boolean(scene.open), box, packet: s.packet, centre: s.centre ?? 0,
     U: one ? s.u : (x) => s.u(x) / m, dU: one ? s.du : (x) => s.du(x) / m,
     diff: !s.diff ? null : one ? s.diff : (x, d) => s.diff(x, d) / m,
     dt: s.dt * m, period: s.period * m,
     omega: s.omega === undefined ? undefined : s.omega / m,
+    top: s.top === undefined ? undefined : s.top / m,
   };
 }

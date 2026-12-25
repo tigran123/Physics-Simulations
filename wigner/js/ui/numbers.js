@@ -11,7 +11,7 @@ import { scales } from '../physics/units.js';
 import { sig, sci, prefixFor } from '../../../shared/format.js';
 
 const $ = (id) => document.getElementById(id);
-export const ROWS = ['time', 'x', 'p', 'dx', 'dp', 'dxdp', 'energy', 'purity', 'negative', 'norm'];
+export const ROWS = ['time', 'x', 'p', 'dx', 'dp', 'dxdp', 'energy', 'purity', 'negative', 'area', 'norm'];
 export const METHOD = ['steps', 'error', 'fine', 'edge'];
 const NONE = '—';             // where a number would be, when there is none to give
 
@@ -74,7 +74,7 @@ export class Numbers {
     const energy = this.measure('energy', Math.abs(sim.tops.energy) || (box.p[1] ** 2) / (2 * sim.mass));
     const time = this.measure('time', sim.world.period);
     const fixed = (v, m) => (v * m.factor).toLocaleString(this.lang, { minimumFractionDigits: m.places, maximumFractionDigits: m.places, useGrouping: false }).replace('-', '−');
-    const units = { time: time.unit, x: length.unit, p: momentum.unit, dx: length.unit, dp: momentum.unit, dxdp: 'ħ', energy: energy.unit };
+    const units = { time: time.unit, x: length.unit, p: momentum.unit, dx: length.unit, dp: momentum.unit, dxdp: 'ħ', energy: energy.unit, area: 'h' };
     for (const key of [...ROWS, ...METHOD]) { const el = this.cell[key].unit, text = units[key] || ''; if (el.textContent !== text) el.textContent = text; }
     for (const view of ['quantum', 'classical']) {
       const pane = sim.panes.find((p) => p.id === view), pic = pane && pane.picture;
@@ -88,6 +88,8 @@ export class Numbers {
       put('energy', fixed(o.energy, energy));
       put('purity', plain(o.purity, 4));
       put('negative', plain(Math.abs(o.negative) < 5e-5 ? 0 : o.negative, 4));
+      // The area inside the curve carried round the packet, in cells h = 2πħ: the classical engine's alone.
+      put('area', typeof o.area === 'number' ? plain(o.area / (2 * Math.PI * sim.hbar), 4) : NONE);
       // The total is 1, and what is worth seeing is by how little it is not.
       const off = o.norm - 1;
       put('norm', Math.abs(off) < 5e-16 ? '1' : `1${off < 0 ? '−' : '+'}${sci(Math.abs(off), this.lang, 1)}`);

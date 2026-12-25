@@ -38,9 +38,10 @@
 
 import { Grid } from './grid.js';
 import { kinetic } from './propagator.js';
-import { wigner, onRing, support } from './states.js';
+import { wigner, onRing, support, widths } from './states.js';
 import { edgeBand } from './observables.js';
 import { physical, defaults } from './scenes.js';
+import { Curve } from './tracer.js';
 
 /**
  * The ensemble is laid out on a lattice of its own over the first state, so many points
@@ -91,7 +92,7 @@ export class Characteristics {
   constructor(config) {
     const { scene, params = defaults(scene), mass = 1, hbar = 1, c = null, n = 256, bins = n, state = null } = config;
     this.config = { scene, params, mass, hbar, c, quantum: false, n, bins, state };
-    this.scene = physical(scene, params, mass);
+    this.scene = physical(scene, params, mass, c);
     this.grid = new Grid({ x: this.scene.box.x, p: this.scene.box.p, nx: n });
     this.bins = bins === n ? this.grid : new Grid({ x: this.scene.box.x, p: this.scene.box.p, nx: bins });
     this.hbar = hbar;
@@ -149,6 +150,12 @@ export class Characteristics {
     // point misplaced by δ makes a picture wrong by about δ times this.
     this.fine = { x: slopeX / hx / absolute, p: slopeP / hp / absolute };
 
+    // A curve round the packet, at two of its widths: for a minimum packet it encloses
+    // 4π·σx·σp = 2πħ, one cell of phase space.  (tracer.js.)  A level has no packet.
+    const kind = state.kind ?? 'packet';
+    if (kind === 'number') this.curve = null;
+    else { const w = widths(state, hbar); this.curve = Curve.ellipse(state.x0, state.p0, 2 * w.sx, 2 * w.sp); }
+
     this.k = 0;
   }
 
@@ -197,6 +204,11 @@ export class Characteristics {
     const { v, scene } = this, n = this.steps * Math.abs(pictures), dt = (Math.sign(pictures) * this.dt) / this.steps;
     leap(this.fx, this.fp, v, scene.dU, dt, n);                // the particles go on
     leap(this.bx, this.bp, v, scene.dU, -dt, n);               // the picture's points go back
+    // The curve goes on with the particles, and is looked over for gaps at every picture.
+    if (this.curve) for (let k = 0; k < Math.abs(pictures); k++) {
+      this.curve.advance(v, scene.dU, dt, this.steps);
+      if (pictures > 0) this.curve.refine(this.grid.Lx, this.grid.Lp);
+    }
     this.k += pictures;
     this.stale = true;
   }
@@ -223,6 +235,7 @@ export class Characteristics {
       kinetic, potential, energy: kinetic + potential,
       purity: this.purity, negative: this.negative,
       edgeX: Math.abs(atX) / norm, edgeP: Math.abs(atP) / norm,
+      area: this.curve ? this.curve.area : null,                 // inside the curve carried round the packet
     };
   }
 

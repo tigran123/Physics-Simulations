@@ -20,6 +20,10 @@ export const PALETTE = {
     energy: 'rgba(6, 136, 79, 0.9)',           // the state's mean energy, on the potential
     handle: '#171b24', handleEdge: '#ffffff',
     divider: 'rgba(23, 27, 36, 0.25)',
+    curve: 'rgba(23, 27, 36, 0.92)',           // the curve carried by the classical flow
+    ghost: 'rgba(23, 27, 36, 0.4)',            // the same, over the quantum picture
+    level: 'rgba(6, 136, 79, 0.55)',           // a curve of equal energy
+    quantumLine: '#b34700', classicalLine: '#0b62ad',            // the two mechanics, in the plots against time
   },
   dark: {
     back: [0x05 / 255, 0x07 / 255, 0x0c / 255],
@@ -37,6 +41,10 @@ export const PALETTE = {
     energy: 'rgba(126, 224, 168, 0.9)',
     handle: '#e7eaf0', handleEdge: '#05070c',
     divider: 'rgba(231, 234, 240, 0.22)',
+    curve: 'rgba(240, 243, 250, 0.95)',
+    ghost: 'rgba(240, 243, 250, 0.42)',
+    level: 'rgba(126, 224, 168, 0.5)',
+    quantumLine: '#ffb070', classicalLine: '#7fc4ff',
   },
 };
 

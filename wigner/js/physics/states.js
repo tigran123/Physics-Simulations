@@ -110,9 +110,13 @@ function numberFn({ n, omega, m = 1, x0 = 0, p0 = 0 }, hbar) {
 
 export const KINDS = ['packet', 'cat', 'mixture', 'number'];
 
-/** The two packets a cat or a mixture is made of: the one described, and its mirror image through `centre`. */
-function pair(spec, centre, hbar) {
-  const sp = minimalSp(spec.sx, hbar);
+/**
+ * The two packets a cat or a mixture is made of: the one described, and its mirror image
+ * through `centre`.  A cat's are minimum packets, or it is no one wave function; a
+ * mixture's may be as wide in p as they are asked to be.
+ */
+function pair(spec, centre, hbar, minimum = true) {
+  const sp = minimum ? minimalSp(spec.sx, hbar) : widths(spec, hbar).sp;
   return [{ x0: spec.x0, p0: spec.p0, sx: spec.sx, sp }, { x0: 2 * centre - spec.x0, p0: -spec.p0, sx: spec.sx, sp }];
 }
 
@@ -126,7 +130,7 @@ export function wigner(spec, { hbar = 1, centre = 0, omega = 1, m = 1 } = {}) {
   switch (spec.kind ?? 'packet') {
     case 'packet': { const { sx, sp } = widths(spec, hbar); return gauss(spec.x0, spec.p0, sx, sp); }
     case 'cat': { const [a, b] = pair(spec, centre, hbar); return catFn({ x1: a.x0, p1: a.p0, x2: b.x0, p2: b.p0, sx: spec.sx, phase: spec.phase ?? 0 }, hbar); }
-    case 'mixture': return mixtureFn(pair(spec, centre, hbar), hbar);
+    case 'mixture': return mixtureFn(pair(spec, centre, hbar, false), hbar);
     case 'number': return numberFn({ n: spec.n ?? 1, omega, m, x0: spec.x0, p0: spec.p0 }, hbar);
     default: throw new Error(`no such state: ${spec.kind}`);
   }
@@ -143,7 +147,8 @@ export function support(spec, { hbar = 1, centre = 0, omega = 1, m = 1 } = {}) {
   });
   switch (spec.kind ?? 'packet') {
     case 'packet': return around([{ x0: spec.x0, p0: spec.p0, ...widths(spec, hbar) }]);
-    case 'cat': case 'mixture': return around(pair(spec, centre, hbar));
+    case 'cat': return around(pair(spec, centre, hbar));
+    case 'mixture': return around(pair(spec, centre, hbar, false));
     case 'number': {
       // exp(−z)·zⁿ is past all notice by z = 2n + 24, where z = 2H/ħω.
       const z = 2 * (spec.n ?? 1) + 24, rx = Math.sqrt((hbar * z) / (m * omega)), rp = Math.sqrt(hbar * z * m * omega);

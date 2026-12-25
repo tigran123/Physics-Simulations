@@ -44,7 +44,7 @@ test('every key the page asks for is there, and every text is asked for', () => 
   const html = readFileSync(here('../index.html'), 'utf8');
   const asked = new Set([...html.matchAll(/data-(?:i18n|i18n-title|i18n-aria|tip)="([^"]+)"/g)].map((m) => m[1]));
   for (const key of asked) assert.ok(STRINGS.en[key], `index.html asks for ${key}`);
-  const code = ['../js/main.js', '../js/ui/controls.js', '../js/ui/numbers.js', '../js/render/overlay.js', '../../shared/theme.js'].map((f) => readFileSync(here(f), 'utf8')).join('\n');
+  const code = ['../js/main.js', '../js/ui/controls.js', '../js/ui/numbers.js', '../js/ui/plots.js', '../js/ui/formulas.js', '../js/render/overlay.js', '../../shared/theme.js'].map((f) => readFileSync(here(f), 'utf8')).join('\n');
   for (const key of Object.keys(STRINGS.en)) {
     const stem = key.replace(/\.[^.]+$/, '.');             // a family of keys is asked for by its stem: `hint.${id}`
     assert.ok(asked.has(key) || code.includes(`'${key}'`) || code.includes(`\`${stem}\${`) || /^param\./.test(key), `nothing asks for ${key}`);
@@ -70,7 +70,7 @@ test('the page keeps to the house rules: nothing inline, nothing from elsewhere'
   assert.ok(!/https?:\/\//.test(html), 'nothing from another host');
   const css = readFileSync(here('../wigner.css'), 'utf8');
   assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(css), 'no colour written in the stylesheet: they are site.css\'s variables');
-  for (const f of ['../js/main.js', '../js/render/overlay.js', '../js/render/plane.js', '../js/ui/controls.js', '../js/ui/numbers.js']) {
+  for (const f of ['../js/main.js', '../js/render/overlay.js', '../js/render/plane.js', '../js/ui/controls.js', '../js/ui/numbers.js', '../js/ui/plots.js', '../js/ui/formulas.js']) {
     const src = readFileSync(here(f), 'utf8').replace(/\/\/.*$/gm, '');
     assert.ok(!/#[0-9a-f]{6}\b/i.test(src), `${f}: a colour outside the palette`);
   }

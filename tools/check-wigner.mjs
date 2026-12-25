@@ -33,6 +33,11 @@ const CASES = [
   'scene=morse&lattice=128',
   'scene=quartic&worker=0',                                    // no workers: the engines on the page's own thread
   'scene=double&card=0',                                       // no graphics card: the planes drawn in JavaScript
+  'scene=quartic&hbar=0.4',                                    // Planck's constant scaled down: the same packet, now a mixture
+  'scene=double&particle=proton',                              // the same picture, 1836 times slower
+  'scene=harmonic&rel=1&mc=2',                                 // a well, with the relativistic energy and light made slow
+  'scene=relativistic&mc=3&particle=muon&lang=ru',
+  'scene=morse&curve=0&levels=0',
 ];
 
 for (const query of CASES) {
@@ -43,7 +48,7 @@ for (const query of CASES) {
     await until(page, TOGETHER, 5000);
     const r = await page.eval(`(() => {
       const { sim, plane, PALETTE, selftest } = ${W};
-      const out = { shown: sim.shown, panes: [], threaded: sim.panes.map((v) => v.runner.threaded), card: plane.card };
+      const out = { shown: sim.shown, panes: [], threaded: sim.panes.map((v) => v.runner.threaded), card: plane.card, mass: sim.mass, hbar: sim.hbar, c: sim.c, show: sim.show, drawn: !!sim.curve };
       for (const v of sim.panes) {
         const pic = v.picture, first = v.runner.first, n = Math.round(Math.sqrt(pic.W.length));
         // Where W is greatest, and what colour the plane is there.
@@ -55,6 +60,7 @@ for (const query of CASES) {
           id: v.id, k: pic.k, same: selftest(v.id), norm: pic.obs.norm, purity: pic.obs.purity, purity0: first.obs.purity,
           negative: pic.obs.negative, negative0: first.obs.negative, energy: pic.obs.energy, energy0: first.obs.energy,
           note: v.note, steps: pic.steps, ms: pic.ms, fine: Math.max(pic.fine.x, pic.fine.p),
+          area: pic.obs.area, area0: first.obs.area, curve: pic.curve ? pic.curve.length / 2 : 0, t: pic.t, dt: sim.world.dt,
           tint: Math.max(...here.slice(0, 3).map((c, i) => Math.abs(c - back[i]))),
         });
       }
@@ -72,10 +78,21 @@ for (const query of CASES) {
       if (p.note && !(query.includes('scene=barrier') || query.includes('x0=2.9'))) fail(`${what}: the watch says "${p.note}"`);
       if (!(p.tint > 30)) fail(`${what}: nothing drawn where W is greatest (the plane is within ${p.tint} of the page's colour there)`);
       if (!(p.steps >= 1 && p.steps <= 8)) fail(`${what}: ${p.steps} steps to a picture`);
+      if (!(Math.abs(p.t - p.k * p.dt) < 1e-9 * Math.abs(p.t))) fail(`${what}: picture ${p.k} is of the moment ${p.t}, and the scene's pictures are ${p.dt} apart`);
+      // The curve the classical flow carries: there, unless the state is a level; and its area what it was.
+      if (p.id === 'classical') {
+        const level = query.includes('state=number');
+        if (level ? p.area !== null : !(p.curve >= 256 && Math.abs(p.area / p.area0 - 1) < 1e-3)) fail(`${what}: the curve has ${p.curve} points and encloses ${p.area}, against ${p.area0} at first`);
+      } else if (p.area !== undefined || p.curve) fail(`${what}: the quantum engine has a curve`);
     }
     if (query.includes('worker=0') ? r.threaded.some(Boolean) : !r.threaded.every(Boolean)) fail(`${query}: workers in use: ${r.threaded}`);
     if (r.card === query.includes('card=0')) fail(`${query}: the graphics card is ${r.card ? '' : 'not '}drawing`);
     if (r.panes.length !== (query.includes('classical=0') ? 1 : 2)) fail(`${query}: ${r.panes.length} panes`);
+    if (query.includes('particle=proton') && !(Math.abs(r.mass - 1836.15) < 0.01 && r.panes[0].dt > 30)) fail(`${query}: the mass is ${r.mass}, the pictures ${r.panes[0].dt} apart`);
+    if (query.includes('hbar=0.4') && !(r.hbar === 0.4 && Math.abs(r.panes[0].purity - 0.4) < 1e-3 && Math.abs(r.panes[1].purity - 0.4) < 1e-3)) fail(`${query}: ħ is ${r.hbar}, the purities ${r.panes.map((p) => p.purity)}`);
+    if (query.includes('rel=1') && !(Math.abs(r.c - 2) < 1e-9)) fail(`${query}: c is ${r.c}`);
+    if (query.includes('mc=3') && !(Math.abs(r.c * r.mass - 3) < 1e-6)) fail(`${query}: mc is ${r.c * r.mass}`);
+    if (query.includes('curve=0') && (r.show.curve || r.show.levels)) fail(`${query}: the curves are shown`);
     for (const e of page.errors) fail(`${query}: ${e}`);
     say(query, `picture ${r.shown}; ${r.panes.map((p) => `${p.id} ${p.ms.toFixed(1)} ms, below nothing ${p.negative.toFixed(3)}`).join('; ')}`);
   } finally {
@@ -173,9 +190,9 @@ for (const query of CASES) {
 // ---------------------------------------------------- the address, and start again
 
 {
-  const query = 'scene=double&a=2.4&h=3.5&state=cat&x0=-1.5&p0=0.8&sx=0.6&phase=45&classical=0&lattice=128&rate=2&view=full&units=si&at=25';
+  const query = 'scene=double&a=2.4&h=3.5&state=cat&x0=-1.5&p0=0.8&sx=0.6&phase=45&particle=muon&hbar=0.5&rel=1&mc=4&classical=0&levels=0&lattice=128&rate=2&view=full&units=si&at=25';
   const page = await open(`/wigner/?${query}`);
-  const state = `(() => { const { sim } = ${W}; return JSON.stringify({ scene: sim.scene, params: sim.params[sim.scene], state: sim.state, own: sim.own, classical: sim.classical, lattice: sim.lattice, rate: sim.rate, full: sim.full, units: sim.units, paused: sim.paused, shown: sim.shown }); })()`;
+  const state = `(() => { const { sim } = ${W}; return JSON.stringify({ scene: sim.scene, params: sim.params[sim.scene], state: sim.state, own: sim.own, particle: sim.particle, hbar: sim.hbar, rel: sim.rel, mc: sim.mc, show: sim.show, classical: sim.classical, lattice: sim.lattice, rate: sim.rate, full: sim.full, units: sim.units, paused: sim.paused, shown: sim.shown }); })()`;
   try {
     if (!await until(page, `${SHOWN} === 25 && ${TOGETHER}`)) fail('the address: ?at=25 was not reached');
     const first = await page.eval(state);
@@ -189,11 +206,13 @@ for (const query of CASES) {
     if (first !== again) fail(`the address does not bring the same page back:\n    ${first}\n    ${again}\n    ${search}`);
     const s = JSON.parse(first);
     if (s.scene !== 'double' || s.params.a !== 2.4 || s.state.kind !== 'cat' || s.state.phase !== 45 || s.classical || s.lattice !== 128 || !s.full || s.units !== 'si' || !s.paused) fail(`the address was not read: ${first}`);
+    if (s.particle !== 'muon' || s.hbar !== 0.5 || !s.rel || s.mc !== 4 || s.show.levels || !s.show.curve) fail(`the address was not read: ${first}`);
     // Start again: the scene's own sliders and packet, the clock at nothing and still stopped.
     await page.eval(`document.getElementById('reset').click()`);
     await until(page, `${SHOWN} === 0 && ${TOGETHER}`, 8000);
     const fresh = JSON.parse(await page.eval(state));
     if (fresh.params.a !== 2 || fresh.params.h !== 2 || fresh.state.kind !== 'packet' || fresh.own || fresh.rate !== 1 || fresh.shown !== 0) fail(`start again left ${JSON.stringify(fresh)}`);
+    if (fresh.particle !== 'electron' || fresh.hbar !== 1 || fresh.rel) fail(`start again left the particle and the constants as ${fresh.particle}, ${fresh.hbar}, ${fresh.rel}`);
     if (!fresh.paused) fail('start again set a stopped clock going');
     if (fresh.classical || fresh.lattice !== 128 || !fresh.full || fresh.units !== 'si') fail('start again changed how the screen is arranged');
     await page.key('.');
@@ -234,6 +253,14 @@ for (const lang of ['en', 'ru']) {
     })()`);
     if (words.bad.length) fail(`the words, in ${lang}: without text: ${words.bad.join(', ')}`);
     if (words.lang !== lang || /[а-яё]/i.test(words.hint) !== (lang === 'ru') || /[а-яё]/i.test(words.title) !== (lang === 'ru')) fail(`the words: the page is not in ${lang}: "${words.title}"`);
+    // The formulae are set, the classical part and the quantum part each in its colour; and the plots have lines in them.
+    const more = await page.eval(`(() => {
+      const ink = (id) => { const c = document.getElementById(id), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 0) n++; return n / (c.width * c.height); };
+      const f = document.getElementById('formulae');
+      return { math: f.querySelectorAll('math').length, cl: f.querySelectorAll('.f-cl').length, qu: f.querySelectorAll('.f-qu').length, notes: [...f.querySelectorAll('p')].map((p) => p.textContent).filter((t) => !t.trim() || /^f\\./.test(t)).length, x: ink('plot-x'), neg: ink('plot-neg'), kept: ${W}.plots.xq.to - ${W}.plots.xq.from };
+    })()`);
+    if (!(more.math >= 5 && more.cl === 1 && more.qu === 1) || more.notes) fail(`the formulae, in ${lang}: ${JSON.stringify(more)}`);
+    if (!(more.x > 0.02 && more.neg > 0.02 && more.kept > 50)) fail(`the plots, in ${lang}: ${JSON.stringify(more)}`);
     // An explanation comes for a name with one.
     const tip = await page.eval(`(() => { const dt = document.querySelector('#readouts dt[data-tip="tip.negative"]'); ${W}.tips.show(dt); const card = document.getElementById('tip'); return { hidden: card.hidden, text: card.textContent }; })()`);
     if (tip.hidden || tip.text.length < 60) fail(`the words, in ${lang}: no explanation came: "${tip.text}"`);

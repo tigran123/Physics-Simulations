@@ -35,8 +35,8 @@ export class Overlay {
   }
 
   /**
-   * sim: { theme, lang, t, units, bare, world, mass, state, shown, dragging,
-   *        panes: [{ id, pane, picture, note }], tops: { rho, eta, energy } }
+   * sim: { theme, lang, t, units, bare, world, mass, c, state, shown, dragging, show,
+   *        curve, panes: [{ id, pane, picture, note }], tops: { rho, eta, energy } }
    */
   draw(sim) {
     const ctx = this.ctx;
@@ -51,6 +51,8 @@ export class Overlay {
         this.name(view, sim);
         if (view.picture) { this.above(view, sim); this.beside(view, sim); }
       }
+      if (!sim.bare && sim.show.levels) this.levels(pane, sim);
+      if (sim.show.curve && sim.curve) this.curve(pane, sim, view.id === 'classical');
       this.frame(pane);
       if (!sim.bare && (sim.shown === 0 || sim.dragging)) this.handle(pane, sim);
       if (!sim.bare && view.note) this.note(pane, sim.t(`note.${view.note}`));
@@ -180,6 +182,65 @@ export class Overlay {
     if (r.w < 50) return;
     ctx.font = SMALL; ctx.fillStyle = c.note; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
     ctx.fillText(sim.t('strip.p'), r.x + r.w - 2, r.y + r.h - 2);
+  }
+
+  /**
+   * The curves on which the energy is that of the place the state began at, and, where
+   * the scene has one, the energy that parts two kinds of orbit (dashed): p = ±√(2m(E − U)),
+   * or the same for the relativistic energy.  A classical particle keeps to its curve.
+   */
+  levels(pane, sim) {
+    const { ctx, c } = this, r = pane.plot, w = sim.world, m = sim.mass, s = sim.state;
+    const light = sim.c, T = (p) => (light === null ? (p * p) / (2 * m) : Math.sqrt(p * p * light * light + (m * light * light) ** 2) - m * light * light);
+    const momentum = (K) => (K < 0 ? NaN : light === null ? Math.sqrt(2 * m * K) : Math.sqrt(K * (K + 2 * m * light * light)) / light);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+    ctx.strokeStyle = c.level; ctx.lineWidth = 1.25;
+    const draw = (E, dashed) => {
+      ctx.setLineDash(dashed ? [6, 5] : []);
+      for (const sign of [1, -1]) {
+        ctx.beginPath();
+        let pen = false;
+        for (let px = 0; px <= r.w; px += 1.5) {
+          const p = momentum(E - w.U(pane.wx(r.x + px)));
+          if (p !== p) { pen = false; continue; }
+          // Where a curve meets the axis it is upright, and the two halves are joined there.
+          const sy = pane.sy(sign * p);
+          if (pen) ctx.lineTo(r.x + px, sy); else { ctx.moveTo(r.x + px, pane.sy(0)); ctx.lineTo(r.x + px, sy); pen = true; }
+          const next = momentum(E - w.U(pane.wx(r.x + px + 1.5)));
+          if (next !== next) ctx.lineTo(r.x + px + 0.75, pane.sy(0));
+        }
+        ctx.stroke();
+      }
+    };
+    draw(T(s.p0) + w.U(s.x0), false);
+    if (w.top !== undefined) draw(w.top, true);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  /**
+   * The curve the classical flow carries (tracer.js): in the classical pane as it is,
+   * over the quantum picture as a ghost, to show where classical mechanics would have
+   * taken the same ring.  On a ring-shaped box it is drawn turn by turn.
+   */
+  curve(pane, sim, own) {
+    const { ctx, c } = this, r = pane.plot, pts = sim.curve, n = pts.length / 2, { x: [xa, xb] } = sim.world.box, L = xb - xa, ring = sim.world.wrap;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+    ctx.beginPath();
+    let turn = 0, was = null;
+    for (let i = 0; i <= n; i++) {
+      const j = i === n ? 0 : i;
+      let x = pts[2 * j];
+      if (ring) { turn = Math.floor((x - xa) / L); x -= turn * L; }
+      if (was === null || (ring && turn !== was)) ctx.moveTo(pane.sx(x), pane.sy(pts[2 * j + 1])); else ctx.lineTo(pane.sx(x), pane.sy(pts[2 * j + 1]));
+      was = turn;
+    }
+    ctx.strokeStyle = own ? c.curve : c.ghost; ctx.lineWidth = own ? 1.25 : 1;
+    if (!own) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Where the packet is put: a ring, and a smaller one at its mirror image when there are two. */
