@@ -8,24 +8,19 @@ import { Service } from './physics/service.js';
 
 const KEEP = 12;              // pictures kept, either side of the one shown
 
-export class Runner {
-  /** onPicture(picture): one has come.  `own`: run on this thread, no worker. */
-  constructor(onPicture, own = false) {
-    this.onPicture = onPicture;
-    this.epoch = 0;
-    this.pictures = new Map();           // k → picture, of this epoch
-    this.first = null;                   // the picture of the beginning, kept however far time has gone
-    this.latest = null;
+/** Where a pane's service is (physics/service.js): in a worker of its own, or, where none can be had, here. */
+export class Link {
+  /** take(message): one has come from it.  `own`: run on this thread, no worker. */
+  constructor(take, own = false) {
+    this.take = take;
     this.local = null;
     this.worker = null;
-    this.lastTarget = null;
-    this.awaiting = false; this.next = null;           // a beginning asked for and not yet answered; and the one to ask for after it
     if (!own && typeof Worker !== 'undefined') {
       try {
         this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-        this.worker.onmessage = (e) => this.#take(e.data);
+        this.worker.onmessage = (e) => this.take(e.data);
         // A worker that will not load: carry on without it, from the last thing asked.
-        this.worker.onerror = () => { this.worker.terminate(); this.worker = null; this.#here(); if (this.last) this.#say(this.last); };
+        this.worker.onerror = () => { this.worker.terminate(); this.worker = null; this.#here(); if (this.last) this.say(this.last); };
       } catch { this.worker = null; }
     }
     if (!this.worker) this.#here();
@@ -34,18 +29,43 @@ export class Runner {
   get threaded() { return !!this.worker; }
 
   #here() {
-    this.local = new Service((message) => this.#take(message));
+    this.local = new Service((message) => this.take(message));
     const again = new MessageChannel();
     let waiting = false;
     this.pump = () => { if (waiting || !this.local.busy) return; waiting = true; again.port2.postMessage(0); };
     again.port1.onmessage = () => { waiting = false; this.local.tick(); this.pump(); };
   }
 
-  #say(message) {
+  say(message) {
     if (message.make) this.last = message;                 // what to begin from again, if the worker fails
     if (this.worker) this.worker.postMessage(message);
     else if (this.local) { this.local.handle(message); this.pump(); }
   }
+
+  /** No more of it: the worker is let go. */
+  close() { if (this.worker) this.worker.terminate(); this.worker = null; this.local = null; }
+}
+
+export class Runner {
+  /** onPicture(picture): one has come.  `own`: run on this thread, no worker. */
+  constructor(onPicture, own = false) {
+    this.onPicture = onPicture;
+    this.epoch = 0;
+    this.pictures = new Map();           // k → picture, of this epoch
+    this.first = null;                   // the picture of the beginning, kept however far time has gone
+    this.latest = null;
+    this.lastTarget = null;
+    this.awaiting = false; this.next = null;           // a beginning asked for and not yet answered; and the one to ask for after it
+    this.link = new Link((picture) => this.#take(picture), own);
+  }
+
+  get threaded() { return this.link.threaded; }
+  /** Whether the graphics card carries this pane's state (cardrunner.js): not here. */
+  get onCard() { return false; }
+  /** The texture the state is in, where the card carries it. */
+  get texture() { return null; }
+
+  #say(message) { this.link.say(message); }
 
   #take(picture) {
     if (picture.epoch !== this.epoch) return;
@@ -84,7 +104,10 @@ export class Runner {
   state(state, epoch) { this.#begin({ epoch, state }); }
 
   /** No more of it: the worker is let go. */
-  close() { if (this.worker) this.worker.terminate(); this.worker = null; this.local = null; this.pictures.clear(); }
+  close() { this.link.close(); this.pictures.clear(); }
+
+  /** The moment the page shows: a state on the card is taken there (cardrunner.js); pictures made elsewhere are there already. */
+  show() {}
 
   /** Whether the current of W is to come with each picture. */
   flow(on) { this.wantsFlow = on; this.#say({ epoch: this.epoch, flow: on }); }

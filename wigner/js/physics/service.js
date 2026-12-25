@@ -10,6 +10,18 @@
 //   { epoch, target }   the picture to go to, forward or back
 //   { epoch, flow }     whether the current of W is wanted with each picture (current.js)
 //
+// And for a pane whose state the graphics card carries (render/card.js), which wants of
+// JavaScript only what is worked out once:
+//
+//   { epoch, make, card: true, gen }   the engine is made, on the lattice, and not run:
+//                                      what comes back is { epoch, first }, the first
+//                                      state as the card takes it, with its numbers
+//                                      (cardtables.js); and after { epoch, state } too
+//   { gen, table: { kind, factor } }   → { gen, table }, the cosines and sines of a part
+//                                      of a step.  `gen` counts the engines made: a
+//                                      table is of an engine, whatever state it began
+//                                      from since
+//
 // `epoch` counts the beginnings.  The page raises it at each, and a message of an earlier
 // one is of a picture nobody is waiting for: it is dropped, here and there.
 //
@@ -24,8 +36,9 @@
 // by n places spread evenly over the box, as Jx, Jp, Jx, Jp, … a row to a momentum, and
 // the places where it stands still as x, p, turns, x, p, turns, …
 
-import { create } from './engine.js';
+import { create, Engine } from './engine.js';
 import { stagnation } from './current.js';
+import { first, table } from './cardtables.js';
 
 /** Every so many pictures the state is looked at for waves too fine, and the steps to a picture looked at again. */
 export const AUDIT = 32;
@@ -45,16 +58,26 @@ export class Service {
     this.settled = false;          // whether the steps to a picture have been settled for the state in hand
     this.flow = false;             // whether the current is sent with each picture
     this.ms = 0;
+    this.card = false;             // whether the engine is only made here, for the graphics card to run
+    this.gen = -1;
   }
 
   /** Whether there is a picture still to be made. */
   get busy() { return !!this.engine && this.engine.k !== this.target; }
 
   handle(msg) {
+    if (msg.table) {
+      if (this.card && this.engine && msg.gen === this.gen) {
+        const t = table(this.engine.prop, msg.table.kind, msg.table.factor);
+        this.post({ gen: this.gen, table: t }, [t.data.buffer]);
+      }
+      return;
+    }
     if (msg.epoch !== undefined && msg.epoch < this.epoch) return;
     if (msg.make) {
       this.epoch = msg.epoch;
-      this.engine = create(msg.make);
+      this.card = !!msg.card; this.gen = msg.gen ?? -1;
+      this.engine = this.card ? new Engine({ ...msg.make, quantum: true }) : create(msg.make);
       this.#begin();
     } else if (msg.state && this.engine) {
       this.epoch = msg.epoch;
@@ -63,11 +86,18 @@ export class Service {
     }
     if (msg.target !== undefined && msg.epoch === this.epoch) this.target = msg.target;
     // The current, wanted or no longer: the picture in hand is sent again, with it or without.
-    if (msg.flow !== undefined && msg.flow !== this.flow) { this.flow = msg.flow; if (this.engine && !msg.make && !msg.state) this.#send(); }
+    if (msg.flow !== undefined && msg.flow !== this.flow) { this.flow = msg.flow; if (this.engine && !this.card && !msg.make && !msg.state) this.#send(); }
   }
 
   #begin() {
     this.target = 0;
+    if (this.card) {
+      // The state goes to the card and is not kept here: at a lattice of thousands a side it is no small thing.
+      const f = first(this.engine);
+      this.engine.W = null;
+      this.post({ epoch: this.epoch, first: f }, [f.W.buffer, f.rho.buffer, f.eta.buffer]);
+      return;
+    }
     this.settled = false;          // settled when the first step is asked for: a state being dragged about is not stepped
     this.fine = this.engine.fineness();
     this.ms = 0;

@@ -58,7 +58,7 @@ test('every key the page asks for is there, and every text is asked for', () => 
 test('a slider\'s name is its name in the address, and none is one of the address\'s own', () => {
   const main = readFileSync(here('../js/main.js'), 'utf8');
   const own = new Set([...main.matchAll(/q\.(?:get|has|set)\('([a-z0-9]+)'/g), ...main.matchAll(/number\('([a-z0-9]+)'\)/g)].map((m) => m[1]));
-  for (const name of ['lang', 'theme', 'panel', 'bare', 'worker', 'card', 'zoom']) own.add(name);
+  for (const name of ['lang', 'theme', 'panel', 'bare', 'worker', 'card', 'engine', 'zoom']) own.add(name);
   for (const must of ['scene', 'state', 'x0', 'p0', 'sx', 'phase', 'level', 'classical', 'lattice', 'rate', 'paused', 'at', 'view', 'units']) assert.ok(own.has(must), `the address has no ${must}`);
   for (const id of SCENE_IDS) for (const name of Object.keys(SCENES[id].params)) assert.ok(!own.has(name), `${id}'s slider ${name} is a name the address uses for something else`);
 });

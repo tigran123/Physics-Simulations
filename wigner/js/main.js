@@ -18,6 +18,8 @@ import { WATCH } from './physics/observables.js';
 import { Service } from './physics/service.js';
 import { scales, SYSTEMS, PARTICLES, PARTICLE_IDS, C_AU } from './physics/units.js';
 import { Runner } from './runner.js';
+import { CardRunner } from './cardrunner.js';
+import { cardAble, cardSpeed, cardForget } from './render/card.js';
 import { Plane } from './render/plane.js';
 import { Overlay } from './render/overlay.js';
 import { Pane } from './render/pane.js';
@@ -32,7 +34,13 @@ const SCENE = 'quartic';       // the scene a plain address begins with
 const PICTURES = 64;           // pictures a second when time goes at ×1: half a swing of a well
 const MOST = 8;                // pictures a frame, never more: a tab that slept does not wake to a burst
 const AHEAD = 8;               // pictures asked for beyond the one shown, at most
-const LATTICES = [128, 256, 512];
+const LATTICES = [128, 256, 512];         // the lattices JavaScript carries the quantum state on, in a worker
+// From 512 a side up the graphics card carries it, where there is one that can and is
+// quick enough (render/card.js): 512 at the clock's own pace, which JavaScript cannot
+// keep there, and the larger ones, which JavaScript cannot run at all.  Which of the two
+// does the arithmetic is nobody's business but this file's: the page does not say.
+const ON_CARD = [512, 1024, 2048, 4096];
+const AFFORD = 50;             // milliseconds a step may be reckoned to take, for a lattice to be offered
 const SX = [0.2, 2];           // the widths a packet may be given
 const STRIP = 1.6;             // a density's strip is this many times as high as the first state's density
 const HBAR = [0.1, 1];         // how far Planck's constant may be scaled down
@@ -76,6 +84,38 @@ const transport = document.querySelector('.transport');
 const plane = new Plane(document.getElementById('plane'), q0.get('card') === '0');
 const overlay = new Overlay(canvas);
 const noWorkers = q0.get('worker') === '0';
+
+// Which lattices the card carries here.  One stage of its transform is timed at 1024 a
+// side and the rest reckoned from that, by the lattice's places and the stages a step
+// takes.  ?engine=js leaves everything to JavaScript; ?engine=card gives the card every
+// lattice, the small ones too and however slow it is: for the check, which runs on a
+// card that is not one, and for setting the two side by side.
+const engine = q0.get('engine');
+let cardSizes = [];
+if (engine !== 'js' && plane.card && cardAble(plane.gl)) {
+  const most = plane.gl.getParameter(plane.gl.MAX_TEXTURE_SIZE);
+  if (engine === 'card') cardSizes = [...new Set([...LATTICES, ...ON_CARD])].filter((n) => n <= most);
+  else {
+    try {
+      const stage = cardSpeed(plane.gl, 1024);
+      cardSizes = ON_CARD.filter((n) => n <= most && stage * (n / 1024) ** 2 * (4 * Math.log2(n) + 2) <= AFFORD);
+    } catch (err) {
+      console.warn('The quantum state stays in JavaScript: the graphics card would not take its programs.', err);
+    }
+  }
+}
+const onCard = (n) => cardSizes.includes(n);
+/** The lattices there are to choose from, and the list of them on the page. */
+const sizes = () => [...new Set([...LATTICES, ...cardSizes])].sort((a, b) => a - b);
+function listSizes() {
+  document.getElementById('lattice').replaceChildren(...sizes().map((n) => {
+    const option = document.createElement('option');
+    option.value = String(n); option.textContent = `${n} × ${n}`;
+    return option;
+  }));
+}
+/** The largest lattice there is that is no larger than n. */
+const within = (n) => sizes().filter((size) => size <= n).pop() ?? sizes()[0];
 
 // --------------------------------------------- what is kept, and the address
 
@@ -137,7 +177,9 @@ function readAddress() {
   if (q.get('curve') === '0') sim.show.curve = false;
   if (q.get('levels') === '0') sim.show.levels = false;
   if (q.get('current') === '1') sim.show.current = true;
-  if (LATTICES.includes(number('lattice'))) sim.lattice = number('lattice');
+  // A lattice this device cannot run (an address made on another) is the largest it can.
+  const lattice = number('lattice');
+  if (lattice !== null && [...LATTICES, ...ON_CARD].includes(lattice)) sim.lattice = within(lattice);
   const rate = number('rate');
   if (rate !== null && rate >= 0.25 && rate <= 4) sim.rate = rate;
   if (q.get('paused') === '1') sim.paused = true;
@@ -178,7 +220,7 @@ function writeAddress() {
     // then shows what its maker saw, and a plain address leaves the reader's own.
     if (old.has('view')) q.set('view', sim.full ? 'full' : 'basic');
     if (old.has('units')) q.set('units', sim.units);
-    for (const name of ['lang', 'theme', 'panel', 'bare', 'worker', 'card', 'zoom']) if (old.has(name)) q.set(name, old.get(name));
+    for (const name of ['lang', 'theme', 'panel', 'bare', 'worker', 'card', 'engine', 'zoom']) if (old.has(name)) q.set(name, old.get(name));
     // A stopped clock is of a moment, and the address says which; a running one is not.
     if (sim.paused && (old.has('paused') || old.has('at'))) { if (sim.shown) q.set('at', String(sim.shown)); else q.set('paused', '1'); }
     history.replaceState(null, '', `${location.pathname}?${q}`);
@@ -218,17 +260,68 @@ const spec = () => {
 // The classical picture is made of points followed one by one, and a whorl wants all
 // the fineness it can be given: it is drawn on a lattice of at least 256 a side, whatever
 // the quantum state's.  (Its two densities are reckoned on the quantum lattice's own
-// places and momenta.)
+// places and momenta.)  And of at most 512, with as many bins to its densities: a point
+// to each place of the card's lattices would be millions of points for JavaScript to
+// follow, and the picture would be no truer for them.
 const describe = (quantum) => ({
   scene: sim.scene, params: { ...sim.params[sim.scene] }, mass: sim.mass, hbar: sim.hbar, c: sim.c,
-  quantum, n: quantum ? sim.lattice : Math.max(256, sim.lattice), bins: sim.lattice, state: spec(),
+  quantum, n: quantum ? sim.lattice : Math.min(512, Math.max(256, sim.lattice)), bins: Math.min(512, sim.lattice), state: spec(),
 });
+
+/** A pane's runner: the quantum state's on the card, where the lattice is one of the card's. */
+function runnerFor(id) {
+  const told = (picture) => plots.note(id, picture);
+  return id === 'quantum' && onCard(sim.lattice) ? new CardRunner(told, plane.gl, noWorkers, noRoom) : new Runner(told, noWorkers);
+}
+/** The card has not the room for this lattice after all: it and the larger are struck off, and the next one down taken. */
+function noRoom(n) {
+  cardSizes = cardSizes.filter((size) => size < n);
+  listSizes();
+  sim.lattice = within(n);
+  begin();
+  currents();
+  said();
+}
+// A browser may take the graphics card away from a page (another page wanted it more, or
+// the page asked for more than there was) and give it back empty.  Everything is then
+// made again, from the first state: a state the card carried is gone with the card.  And
+// if the card was carrying a large lattice, that lattice is not tried again.
+if (plane.gl) {
+  plane.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  plane.canvas.addEventListener('webglcontextrestored', () => {
+    cardForget(plane.gl);
+    plane.restore();
+    const lost = onCard(sim.lattice) && sim.lattice > ON_CARD[0] ? sim.lattice : null;
+    for (const view of sim.panes) {
+      view.picture = null;
+      if (view.runner.onCard) { view.runner.close(); view.runner = runnerFor(view.id); }
+    }
+    if (lost) noRoom(lost);
+    else { begin(); currents(); }
+  });
+}
+
+// The current of W is the engines' to reckon (physics/current.js), and the card has not
+// been taught it yet: while the card carries the quantum state there is no current to
+// show in either pane, and its switch is put away.
+const flowing = () => sim.show.current && !onCard(sim.lattice);
+function currents() {
+  for (const view of sim.panes) view.runner.flow(flowing());
+  document.getElementById('show-current').parentElement.hidden = onCard(sim.lattice);
+}
 
 function fresh() { sim.epoch++; sim.shown = 0; sim.want = null; sim.ended = false; owed = 0; }
 /** Engines made afresh: another scene, or other settings of this one. */
 function begin() {
   fresh();
-  for (const view of sim.panes) view.runner.make(describe(view.id === 'quantum'), sim.epoch);
+  for (const view of sim.panes) {
+    // Another lattice may be the other's to carry: the card's, or JavaScript's.
+    if (view.id === 'quantum' && view.runner.onCard !== onCard(sim.lattice)) {
+      view.runner.close();
+      view.runner = runnerFor(view.id);
+    }
+    view.runner.make(describe(view.id === 'quantum'), sim.epoch);
+  }
 }
 /** The engines in hand, from the beginning with another state. */
 function restate() {
@@ -241,10 +334,10 @@ function setPanes() {
   const ids = sim.classical ? ['quantum', 'classical'] : ['quantum'];
   for (const view of sim.panes) if (!ids.includes(view.id)) view.runner.close();
   sim.panes = ids.map((id) => sim.panes.find((v) => v.id === id) || (() => {
-    const view = { id, pane: new Pane(id), runner: new Runner((picture) => plots.note(id, picture), noWorkers), picture: null, note: null };
+    const view = { id, pane: new Pane(id), runner: runnerFor(id), picture: null, note: null };
     // A pane that comes late begins at the beginning and catches the other up.
     view.runner.make(describe(id === 'quantum'), sim.epoch);
-    if (sim.show.current) view.runner.flow(true);
+    if (flowing()) view.runner.flow(true);
     return view;
   })());
   if (sim.world) for (const view of sim.panes) view.pane.box = seen();
@@ -291,12 +384,18 @@ function frame(now) {
     // not walked back.  Except a pane that came late and has yet to catch the moment up.
     if (goal !== null) view.runner.target(goal);
     else if (!view.runner.pictures.has(sim.shown)) view.runner.target(sim.shown);
+    // A state the card carries is taken to the moment now, and no further than reach() allowed.
+    view.runner.show(sim.shown);
     const picture = view.runner.pictures.get(sim.shown);
     if (picture && picture !== view.picture) {
       view.picture = picture;
-      const n = Math.round(Math.sqrt(picture.W.length));
-      plane.set(view.id, picture.W, n, n);
+      if (picture.W) {
+        const n = Math.round(Math.sqrt(picture.W.length));
+        plane.set(view.id, picture.W, n, n);
+      }
     }
+    // (On the card the state is not in the same texture from one moment to the next.)
+    if (view.runner.texture) plane.use(view.id, view.runner.texture, view.runner.n, view.runner.n);
     const first = view.runner.first;
     if (first && view.id === 'quantum' && sim.tops.epoch !== first.epoch) scale(first);
     view.runner.prune(sim.shown);
@@ -317,8 +416,8 @@ function frame(now) {
 
 /** What is drawn at full strength: the first state's own greatest values. */
 function scale(first) {
-  let top = 0, rho = 0, eta = 0;
-  for (const w of first.W) top = Math.max(top, Math.abs(w));
+  let top = first.top ?? 0, rho = 0, eta = 0;
+  if (first.W) for (const w of first.W) top = Math.max(top, Math.abs(w));
   for (const v of first.rho) rho = Math.max(rho, v);
   for (const v of first.eta) eta = Math.max(eta, v);
   sim.tops = { W: top || 1, rho: STRIP * rho || 1, eta: STRIP * eta || 1, energy: first.obs.energy, epoch: first.epoch };
@@ -462,10 +561,10 @@ const act = {
   // (The current is reckoned by the engines, and only while it is asked for.)
   show(name, on) {
     sim.show[name] = on;
-    if (name === 'current') for (const view of sim.panes) view.runner.flow(on);
+    if (name === 'current') currents();
     said();
   },
-  lattice(n) { sim.lattice = n; sim.latticeChosen = true; begin(); said(); },
+  lattice(n) { sim.lattice = n; sim.latticeChosen = true; begin(); currents(); said(); },
   // Another particle: the same picture, slower by its mass, in a well weaker by it
   // (physics/scenes.js); and with light made slow, mc stays what it was set to.
   particle(id) {
@@ -514,6 +613,7 @@ const act = {
 
 readKept();
 readAddress();
+listSizes();
 const controls = new Controls(sim, act, { hbar: HBAR, mc: mcRange });
 const numbers = new Numbers(sim, act);
 const plots = new Plots(sim);
@@ -538,32 +638,60 @@ langSwitch(document.getElementById('lang'), lang, speak);
 const wanted = sim.want;       // the address's ?at=, which a beginning would forget
 sim.epoch = 1;
 setPanes();
+currents();
 sim.want = wanted;
 layout();
 speak(lang);
 layout();                      // again: the panels have their text now, and their size
 requestAnimationFrame((now) => { last = now; frame(now); });
 
+/** A pane's picture of the moment on the screen, made here, on the page's own thread, in JavaScript, from the same beginning. */
+function madeHere(view) {
+  let mine = null;
+  const service = new Service((picture) => { mine = picture; });
+  service.handle({ epoch: 0, make: describe(view.id === 'quantum') });
+  service.handle({ epoch: 0, target: view.picture.k });
+  while (service.tick());
+  return mine;
+}
+
 /**
- * The picture on the screen against the same picture made here, on the page's own
- * thread, from the same beginning: the greatest difference, as a share of the greatest
- * value.  Nothing, if the worker and the page run the same arithmetic.
+ * The picture on the screen against the same picture made here: the greatest
+ * difference, as a share of the greatest value.  Nothing, if the worker and the page
+ * run the same arithmetic.  And where the graphics card carries the state, how far its
+ * single numbers have come from JavaScript's double ones: some millionths.
  */
 function selftest(id = 'quantum') {
   const view = sim.panes.find((v) => v.id === id);
   if (!view || !view.picture || view.picture.k < 0) return null;
-  let mine = null;
-  const service = new Service((picture) => { mine = picture; });
-  service.handle({ epoch: 0, make: describe(id === 'quantum') });
-  service.handle({ epoch: 0, target: view.picture.k });
-  while (service.tick());
+  const mine = madeHere(view), shown = view.picture.W || view.runner.read();
   let worst = 0, top = 0;
-  for (let i = 0; i < mine.W.length; i++) { worst = Math.max(worst, Math.abs(mine.W[i] - view.picture.W[i])); top = Math.max(top, Math.abs(mine.W[i])); }
+  for (let i = 0; i < mine.W.length; i++) { worst = Math.max(worst, Math.abs(mine.W[i] - shown[i])); top = Math.max(top, Math.abs(mine.W[i])); }
   return worst / top;
+}
+
+/**
+ * The card against JavaScript in everything a picture carries, at the moment on the
+ * screen: W (`same`, as selftest), the numbers made of the card's own sums, the share of
+ * the state in waves too fine, and how many steps each settled on for a picture.
+ */
+function cardtest() {
+  const view = sim.panes.find((v) => v.id === 'quantum');
+  if (!view || !view.runner.onCard || !view.picture || view.picture.k < 0) return null;
+  const mine = madeHere(view), o = view.picture.obs, m = mine.obs, shown = view.runner.read();
+  let worst = 0, top = 0;
+  for (let i = 0; i < mine.W.length; i++) { worst = Math.max(worst, Math.abs(mine.W[i] - shown[i])); top = Math.max(top, Math.abs(mine.W[i])); }
+  const off = (name) => Math.abs(o[name] - m[name]) / (1 + Math.abs(m[name]));
+  return {
+    k: view.picture.k, same: worst / top,
+    norm: off('norm'), purity: off('purity'), energy: off('energy'), x: off('x'), p: off('p'), negative: off('negative'),
+    fine: [Math.max(view.picture.fine.x, view.picture.fine.p), Math.max(mine.fine.x, mine.fine.p)],
+    steps: [view.picture.steps, mine.steps],
+  };
 }
 
 // The site as an app: a copy of it kept by this browser, to open without a network (shared/app.js).
 keepCopy();
 
 // For tools/shot.mjs and for a curious console.
-window.wigner = { sim, act, plane, overlay, controls, numbers, plots, tips, selftest, WATCH, PICTURES, PALETTE, mcRange };
+window.wigner = { sim, act, plane, overlay, controls, numbers, plots, tips, selftest, cardtest, onCard, sizes, WATCH, PICTURES, PALETTE, mcRange };

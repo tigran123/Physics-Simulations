@@ -7,7 +7,7 @@ to install, no build step, and nothing loaded from other sites. English and Russ
 | Simulator | What it shows |
 |---|---|
 | [`emrad/`](emrad/) | The electromagnetic field of a moving point charge and its radiation: exact field lines, the field in colour, ten motions from uniform to Vavilov–Cherenkov, numbers in SI or Gaussian units. Several charges too, their fields added: a dipole to pull about, Hertz's dipole shedding loops of field, a pair that parts and meets, a row of sources that makes a beam, a ring that hardly radiates. And beside it, on request, a finger moving the same way on water of a chosen depth: the analogy, and where it fails |
-| [`wigner/`](wigner/) | Phase space, classical and quantum: the Wigner function of a particle carried by quantum mechanics and, beside it, by classical mechanics from the same beginning. Eight scenes (free, a harmonic and a quartic well, a double well, a pendulum, a hill, a Morse well, a free relativistic packet); packets, cat states, mixtures and levels to begin from; a closed curve carried by the classical flow, its area kept, which is Liouville's theorem; the current that carries W, with the places where it stands still; Planck's constant to scale down toward the classical limit; time run forward and back; atomic or SI units. The quantum state is computed on a lattice by the split-operator method of Cabrera, Bondar, Jacobs and Rabitz, the classical one by following every point of the picture back along its trajectory |
+| [`wigner/`](wigner/) | Phase space, classical and quantum: the Wigner function of a particle carried by quantum mechanics and, beside it, by classical mechanics from the same beginning. Eight scenes (free, a harmonic and a quartic well, a double well, a pendulum, a hill, a Morse well, a free relativistic packet); packets, cat states, mixtures and levels to begin from; a closed curve carried by the classical flow, its area kept, which is Liouville's theorem; the current that carries W, with the places where it stands still; Planck's constant to scale down toward the classical limit; time run forward and back; atomic or SI units. The quantum state is computed on a lattice by the split-operator method of Cabrera, Bondar, Jacobs and Rabitz (from 512 places a side up to 4096, on the graphics card, where there is one that can), the classical one by following every point of the picture back along its trajectory |
 
 ## As an app
 
@@ -46,7 +46,8 @@ For the phase-space simulator the tests go to the physics by two roads: closed f
 coherent state's return, the transparency of a 1/cosh² hill, the revival time of a Morse
 packet, the Wigner functions of cat states), and an independent solution of the
 Schrödinger equation whose Wigner transform the lattice must reproduce, step for step.
-Its check compares the picture a worker sends with the same picture made on the page.
+Its check compares the picture a worker sends with the same picture made on the page, and
+a state carried by the graphics card with the same state carried by JavaScript.
 
 The third check is of the site as an app: the service worker keeps a copy of the site as
 a deploy would leave it, opens every page from it with the server gone, takes a new

@@ -113,7 +113,46 @@ units inside (`physics/units.js`).
 - **A box is fitted to its well and packet** (`fit` in `physics/scenes.js`), out to five of
   the packet's widths. Cut closer, it leaks: the outskirts of a packet ride orbits a good
   deal larger than its middle does.
-- **Nothing is ever thrown away from the quantum state**, so that time reverses exactly.
+- **From 512 a side the graphics card carries the quantum state**, where there is a card
+  that can and is quick enough (`render/card.js`, `render/cardshaders.js`,
+  `cardrunner.js`): 512 at the clock's own pace, which JavaScript cannot keep there, and
+  1024, 2048 and 4096, which JavaScript cannot run. JavaScript keeps 128 and 256, and
+  everything where there is no such card. **The page does not say which of the two does
+  the arithmetic**, and nothing is called a preview: precision is a detail of how it is
+  built (Tigran, 2026-12-25). `?engine=card` and `?engine=js` in the address force
+  either at any size, for the check and for setting the two side by side.
+  - **The card is handed what is worked out once, in double** (`physics/cardtables.js`,
+    in the pane's worker): the first state, and the propagator's own rates multiplied
+    out, so that it turns W by the angles JavaScript does. It keeps W as the propagator
+    transforms it, two real lines to a complex one.
+  - **On the card a turn is three shears, never a cosine and a sine**, and its inverse
+    transform is the forward one undone stage by stage, not the forward one with the
+    turns the other way. With cosines and sines in single precision, the transform there
+    and back is not quite doing nothing, by a fixed amount that every step repeats: the
+    purity, which nothing in the physics moves, fell by three parts in ten million a
+    picture, a part in a thousand a minute. Shears are undone exactly whatever their two
+    numbers were rounded to (`cardtables.js` has it in full). Do not simplify it back.
+  - **The card works in the Plane's own context**, so that W is drawn from the texture it
+    lives in and nothing is read back for the picture. The Plane draws between any two
+    things the card does: whatever is made there must leave the screen's framebuffer
+    bound. A table once had the page's picture painted into it.
+  - **The numbers of a card's picture are made of the card's own sums by the `fromSums()`
+    that makes JavaScript's** (`physics/observables.js`): the formulas exist once.
+  - **The state on the card is the one on the screen**: no pictures are made ahead, as a
+    worker makes them. `show(k)` takes it to the moment the page has come to, and
+    `reach()` says how far it can be taken in a frame.
+  - **A beginning on a lattice larger than 256 is shown at once from one of 256**, made
+    on the page, until the worker has made the card's own: a first state for 4096 a side
+    takes a second, and a packet being dragged asks for one at every move.
+  - **`window.wigner.cardtest()` holds the card to JavaScript**, and the check runs every
+    scene so, at 128 a side with `engine=card`: its own card is no card and could not
+    get through more. W agrees to some millionths of its greatest value, the numbers to
+    better, and both settle on the same steps to a picture.
+  - **The current of W is not the card's yet.** While the card carries the state, the
+    current's switch is put away.
+- **Nothing is ever thrown away from the quantum state**, so that time reverses exactly
+  (on the card, to the rounding of single numbers: two thousand pictures on and as many
+  back return the state to five parts in a million).
   Putting W to nothing deep inside walls, where ψ is nothing, was tried: it made the
   Morse well a few times truer and broke the reversal, and was taken out
   (`physics/propagator.js` says so too). The Morse well is the least true of the scenes,
@@ -122,7 +161,8 @@ units inside (`physics/units.js`).
 - **How many steps a picture takes is settled by halving** (`calibrate`), and more are
   taken only while they help: a difference that halving the step does not shrink is the
   lattice's or the edge's doing, and steps do not mend it.
-- **An engine runs in a worker, one to a pane** (`runner.js`, `worker.js`).
+- **An engine runs in a worker, one to a pane** (`runner.js`, `worker.js`), but for a
+  quantum state the card carries, whose worker makes its tables and no pictures.
   `physics/service.js` is the worker without the worker, so that Node tests it and a page
   without workers runs it (`?worker=0`). The page shows of each pane the picture of the
   same moment, and never asks for more pictures ahead than it keeps, or the ones between

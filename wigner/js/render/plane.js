@@ -9,6 +9,10 @@
 // then runs on from its last place to its first; elsewhere it is held level past the
 // last place.
 //
+// A pane whose state the graphics card itself carries (card.js) has its W on the card
+// already, in a texture of that program's own shape, two rows of W to a row of texels
+// (cardshaders.js): it is drawn from there (`use`), and nothing is sent or copied.
+//
 // Where there is no WebGL 2 the same is done in JavaScript, a pixel to a lattice place,
 // and the browser stretches it: coarser, and the same picture.
 
@@ -28,13 +32,17 @@ uniform float uGain;         // one over the greatest |W| to be shown
 uniform float uGamma;
 uniform vec3 uBack, uPlus, uMinus;
 uniform bool uRing;
+uniform bool uPaired;        // the texture is the card's own: row 2J in the red of its row J, row 2J + 1 in the green
 in vec2 vUv;
 out vec4 colour;
 
 float at(int i, int j) {
   int nx = int(uSize.x), np = int(uSize.y);
   i = uRing ? ((i % nx) + nx) % nx : clamp(i, 0, nx - 1);
-  return texelFetch(uW, ivec2(i, clamp(j, 0, np - 1)), 0).r;
+  j = clamp(j, 0, np - 1);
+  if (!uPaired) return texelFetch(uW, ivec2(i, j), 0).r;
+  vec4 t = texelFetch(uW, ivec2(i, j >> 1), 0);
+  return (j & 1) == 0 ? t.r : t.g;
 }
 
 // The cubic through four equally spaced values that has, at each of the middle two, the
@@ -87,7 +95,7 @@ export class Plane {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     this.prog = prog;
     this.u = {};
-    for (const name of ['uW', 'uSize', 'uPart', 'uGain', 'uGamma', 'uBack', 'uPlus', 'uMinus', 'uRing']) this.u[name] = gl.getUniformLocation(prog, name);
+    for (const name of ['uW', 'uSize', 'uPart', 'uGain', 'uGamma', 'uBack', 'uPlus', 'uMinus', 'uRing', 'uPaired']) this.u[name] = gl.getUniformLocation(prog, name);
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -96,6 +104,12 @@ export class Plane {
     const at = gl.getAttribLocation(prog, 'aPos');
     gl.enableVertexAttribArray(at);
     gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  /** After the context was lost and has come back: nothing made in it is there any more. */
+  restore() {
+    this.slots.clear();
+    if (this.gl) this.#setUp(this.gl);
   }
 
   resize(W, H, dpr) {
@@ -108,18 +122,28 @@ export class Plane {
   set(name, W, nx, np) {
     let slot = this.slots.get(name);
     if (!slot) { slot = { nx: 0, np: 0 }; this.slots.set(name, slot); }
-    const fresh = slot.nx !== nx || slot.np !== np;
-    slot.nx = nx; slot.np = np; slot.W = W;
+    slot.nx = nx; slot.np = np; slot.W = W; slot.paired = false;
     const gl = this.gl;
     if (!gl) { slot.stale = true; return; }
-    if (!slot.texture) {
-      slot.texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, slot.texture);
+    // (The texture is the plane's own, of the size last sent into it.)
+    const fresh = slot.ownX !== nx || slot.ownP !== np;
+    slot.ownX = nx; slot.ownP = np;
+    if (!slot.own) {
+      slot.own = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, slot.own);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    } else gl.bindTexture(gl.TEXTURE_2D, slot.texture);
+    } else gl.bindTexture(gl.TEXTURE_2D, slot.own);
+    slot.texture = slot.own;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     if (fresh) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, nx, np, 0, gl.RED, gl.FLOAT, W);
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, nx, np, gl.RED, gl.FLOAT, W);
+  }
+
+  /** Gives a pane the texture its W is in already, on the card, in the card's own shape. */
+  use(name, texture, nx, np) {
+    let slot = this.slots.get(name);
+    if (!slot) { slot = {}; this.slots.set(name, slot); }
+    slot.nx = nx; slot.np = np; slot.W = null; slot.texture = texture; slot.paired = true;
   }
 
   /**
@@ -131,6 +155,9 @@ export class Plane {
   draw(list, colours) {
     const { gl, dpr } = this;
     if (!gl) { this.#drawPlain(list, colours); return; }
+    // The screen, whatever was last drawn into: a state the card carries is kept, in
+    // this same context, in textures that are drawn into as well (card.js).
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
@@ -152,6 +179,7 @@ export class Plane {
       gl.uniform4fv(this.u.uPart, part);
       gl.uniform1f(this.u.uGain, 1 / top);
       gl.uniform1i(this.u.uRing, ring ? 1 : 0);
+      gl.uniform1i(this.u.uPaired, slot.paired ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   }
@@ -194,6 +222,7 @@ export class Plane {
   /** The colour drawn at a point of the window, [r, g, b] from 0 to 255: for the check. */
   pixel(x, y) {
     const px = new Uint8Array(4), { gl, dpr } = this;
+    if (gl) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (gl) gl.readPixels(Math.round(x * dpr), this.canvas.height - 1 - Math.round(y * dpr), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     else px.set(this.ctx.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data);
     return [px[0], px[1], px[2], px[3]];

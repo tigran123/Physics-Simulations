@@ -47,32 +47,51 @@ export function marginals(grid, W, rho = new Float64Array(grid.nx), eta = new Fl
 export const edgeBand = (n) => Math.max(2, Math.round(n / 32));
 
 /**
- * { norm, x, p, sx, sp, cov, kinetic, potential, energy, purity, negative, edgeX, edgeP }
- * for W on `grid`, given the energies as functions T(p) and U(x) and Planck's constant.
- * `sx` and `sp` are the spreads Δx and Δp; `cov` is ⟨(x − ⟨x⟩)(p − ⟨p⟩)⟩.
+ * The lattice's sums, which is all that the numbers below are made of: for each
+ * momentum, along its row, `row` = ΣW, `rowX` = ΣW·x, `squares` = ΣW², `absolute` = Σ|W|;
+ * and for each place, down its column, `col` = ΣW.  JavaScript makes them here; where
+ * the graphics card keeps the state (render/card.js) the card makes them, and the same
+ * `fromSums` makes the same numbers of them.
  */
-export function observe(grid, W, { T, U, hbar = 1 }) {
-  const { nx, np, xs, ps, dx, dp, cell } = grid;
-  const bx = edgeBand(nx), bp = edgeBand(np);
-  let norm = 0, sumX = 0, sumP = 0, sumXX = 0, sumPP = 0, sumXP = 0, kin = 0, pot = 0;
-  let squares = 0, absolute = 0, atX = 0, atP = 0;
+export function sums(grid, W) {
+  const { nx, np, xs } = grid;
+  const row = new Float64Array(np), rowX = new Float64Array(np), squares = new Float64Array(np), absolute = new Float64Array(np);
+  const col = new Float64Array(nx);
   for (let j = 0; j < np; j++) {
-    const p = ps[j];
-    let row = 0, rowX = 0;
+    let r = 0, rx = 0, sq = 0, ab = 0;
     for (let i = 0, o = j * nx; i < nx; i++) {
       const w = W[o + i];
-      row += w; rowX += w * xs[i]; squares += w * w; absolute += w < 0 ? -w : w;
+      r += w; rx += w * xs[i]; sq += w * w; ab += w < 0 ? -w : w;
+      col[i] += w;
     }
-    norm += row; sumX += rowX; sumP += row * p; sumPP += row * p * p; sumXP += rowX * p;
-    kin += row * T(p);
-    if (j < bp || j >= np - bp) atP += Math.abs(row);
+    row[j] = r; rowX[j] = rx; squares[j] = sq; absolute[j] = ab;
+  }
+  return { row, rowX, squares, absolute, col };
+}
+
+/**
+ * { norm, x, p, sx, sp, cov, kinetic, potential, energy, purity, negative, edgeX, edgeP }
+ * from the lattice's sums (`sums`, above), given the energies as functions T(p) and U(x)
+ * and Planck's constant.  `sx` and `sp` are the spreads Δx and Δp; `cov` is
+ * ⟨(x − ⟨x⟩)(p − ⟨p⟩)⟩.
+ */
+export function fromSums(grid, { row, rowX, squares, absolute, col }, { T, U, hbar = 1 }) {
+  const { nx, np, xs, ps, cell } = grid;
+  const bx = edgeBand(nx), bp = edgeBand(np);
+  let norm = 0, sumX = 0, sumP = 0, sumXX = 0, sumPP = 0, sumXP = 0, kin = 0, pot = 0;
+  let sq = 0, ab = 0, atX = 0, atP = 0;
+  for (let j = 0; j < np; j++) {
+    const p = ps[j], r = row[j];
+    norm += r; sumX += rowX[j]; sumP += r * p; sumPP += r * p * p; sumXP += rowX[j] * p;
+    kin += r * T(p);
+    sq += squares[j]; ab += absolute[j];
+    if (j < bp || j >= np - bp) atP += Math.abs(r);
   }
   for (let i = 0; i < nx; i++) {
-    let col = 0;
-    for (let j = 0, o = i; j < np; j++, o += nx) col += W[o];
-    sumXX += col * xs[i] * xs[i];
-    pot += col * U(xs[i]);
-    if (i < bx || i >= nx - bx) atX += Math.abs(col);
+    const c = col[i];
+    sumXX += c * xs[i] * xs[i];
+    pot += c * U(xs[i]);
+    if (i < bx || i >= nx - bx) atX += Math.abs(c);
   }
   const x = sumX / norm, p = sumP / norm;
   const vx = sumXX / norm - x * x, vp = sumPP / norm - p * p;
@@ -82,10 +101,22 @@ export function observe(grid, W, { T, U, hbar = 1 }) {
     sx: Math.sqrt(Math.max(0, vx)), sp: Math.sqrt(Math.max(0, vp)),
     cov: sumXP / norm - x * p,
     kinetic: kin * cell, potential: pot * cell, energy: (kin + pot) * cell,
-    purity: 2 * Math.PI * hbar * squares * cell,
-    negative: 0.5 * (absolute - norm) * cell,
+    purity: 2 * Math.PI * hbar * sq * cell,
+    negative: 0.5 * (ab - norm) * cell,
     edgeX: atX / norm, edgeP: atP / norm,
   };
+}
+
+/** The same for W on `grid`: its sums, and the numbers of them. */
+export function observe(grid, W, energies) {
+  return fromSums(grid, sums(grid, W), energies);
+}
+
+/** The densities from the lattice's sums: rho(x) = ∫W dp and eta(p) = ∫W dx. */
+export function densities(grid, { row, col }, rho = new Float64Array(grid.nx), eta = new Float64Array(grid.np)) {
+  for (let i = 0; i < grid.nx; i++) rho[i] = col[i] * grid.dp;
+  for (let j = 0; j < grid.np; j++) eta[j] = row[j] * grid.dx;
+  return { rho, eta };
 }
 
 /** ∫∫|a − b| dx dp over ∫∫|b| dx dp: how far two Wigner functions on one lattice are apart. */

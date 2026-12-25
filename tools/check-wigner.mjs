@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The phase-space simulator in a real browser, end to end: every scene loads and runs
-// with nothing logged as an error, the two panes are of one moment, and the picture a
-// worker sends is the picture the same arithmetic makes on the page.  `npm test` covers
+// with nothing logged as an error, the two panes are of one moment, the picture a
+// worker sends is the picture the same arithmetic makes on the page, and a state the
+// graphics card carries is the state JavaScript makes, to what single precision allows.  `npm test` covers
 // the physics alone, in Node; this covers what only a browser can show.  Needs an
 // installed Chrome.
 //
@@ -40,6 +41,16 @@ const CASES = [
   'scene=morse&curve=0&levels=0',
   'scene=quartic&current=1',                                   // the current of W, as arrows
   'scene=double&current=1&card=0&worker=0',
+  // The quantum state carried by the graphics card (render/card.js), which it is of itself only from 512 a
+  // side up and where the card is quick: asked for here on a small lattice, so that the check's own card,
+  // which is no card, gets through it.  Every scene, and some of what changes the tables it is handed.
+  ...['free', 'harmonic', 'quartic', 'double', 'pendulum', 'barrier', 'morse', 'relativistic'].map((scene) => `scene=${scene}&lattice=128&engine=card`),
+  'scene=quartic&lattice=128&engine=card&hbar=0.4',
+  'scene=double&lattice=128&engine=card&state=cat&phase=90',
+  'scene=harmonic&lattice=128&engine=card&rel=1&mc=2&state=number&level=3',
+  'scene=double&lattice=128&engine=card&particle=proton&classical=0',
+  'scene=morse&lattice=128&engine=card&worker=0',              // what the card is handed made on the page's own thread
+  'scene=quartic&lattice=512&engine=js',                       // and the card kept out of it, where it would be in
 ];
 
 for (const query of CASES) {
@@ -50,16 +61,17 @@ for (const query of CASES) {
     await until(page, TOGETHER, 5000);
     const r = await page.eval(`(() => {
       const { sim, plane, PALETTE, selftest } = ${W};
-      const out = { shown: sim.shown, panes: [], threaded: sim.panes.map((v) => v.runner.threaded), card: plane.card, mass: sim.mass, hbar: sim.hbar, c: sim.c, show: sim.show, drawn: !!sim.curve };
+      const out = { shown: sim.shown, panes: [], threaded: sim.panes.map((v) => v.runner.threaded), card: plane.card, mass: sim.mass, hbar: sim.hbar, c: sim.c, show: sim.show, drawn: !!sim.curve, lattice: sim.lattice, carried: ${W}.cardtest() };
       for (const v of sim.panes) {
-        const pic = v.picture, first = v.runner.first, n = Math.round(Math.sqrt(pic.W.length));
+        // (A state the card carries is read back from it.)
+        const pic = v.picture, first = v.runner.first, Wv = pic.W || v.runner.read(), n = Math.round(Math.sqrt(Wv.length));
         // Where W is greatest, and what colour the plane is there.
         let top = 0, at = 0;
-        for (let g = 0; g < pic.W.length; g++) if (Math.abs(pic.W[g]) > top) { top = Math.abs(pic.W[g]); at = g; }
+        for (let g = 0; g < Wv.length; g++) if (Math.abs(Wv[g]) > top) { top = Math.abs(Wv[g]); at = g; }
         const box = sim.world.box, x = box.x[0] + ((at % n) / n) * (box.x[1] - box.x[0]), p = box.p[0] + (Math.floor(at / n) / n) * (box.p[1] - box.p[0]);
         const here = plane.pixel(v.pane.sx(x), v.pane.sy(p)), back = PALETTE[sim.theme].back.map((c) => Math.round(255 * c));
         out.panes.push({
-          id: v.id, k: pic.k, same: selftest(v.id), norm: pic.obs.norm, purity: pic.obs.purity, purity0: first.obs.purity,
+          id: v.id, k: pic.k, same: selftest(v.id), onCard: v.runner.onCard, norm: pic.obs.norm, purity: pic.obs.purity, purity0: first.obs.purity,
           negative: pic.obs.negative, negative0: first.obs.negative, energy: pic.obs.energy, energy0: first.obs.energy,
           note: v.note, steps: pic.steps, ms: pic.ms, fine: Math.max(pic.fine.x, pic.fine.p),
           area: pic.obs.area, area0: first.obs.area, curve: pic.curve ? pic.curve.length / 2 : 0, t: pic.t, dt: sim.world.dt,
@@ -73,7 +85,10 @@ for (const query of CASES) {
     for (const p of r.panes) {
       const what = `${query}, ${p.id}`;
       if (p.k !== r.shown) fail(`${what}: its picture is of moment ${p.k}, and the clock says ${r.shown}`);
-      if (!(p.same === 0)) fail(`${what}: the picture differs from the same made on the page by ${p.same}`);
+      // The same arithmetic in a worker and on the page gives the same picture, not a close one.  The card's is
+      // another arithmetic, in single numbers: close, by some millionths of the greatest value.
+      if (p.onCard ? !(p.same < 2e-5) : !(p.same === 0)) fail(`${what}: the picture differs from the same made on the page by ${p.same}`);
+      if (p.onCard !== (p.id === 'quantum' && query.includes('engine=card'))) fail(`${what}: its state is ${p.onCard ? '' : 'not '}on the graphics card`);
       if (!(Math.abs(p.norm - 1) < 1e-4)) fail(`${what}: the total is ${p.norm}`);
       if (!(Math.abs(p.purity - p.purity0) < 1e-4)) fail(`${what}: the purity has gone from ${p.purity0} to ${p.purity}`);
       if (!(Math.abs(p.energy - p.energy0) < 2e-3 * (1 + Math.abs(p.energy0)))) fail(`${what}: the energy has gone from ${p.energy0} to ${p.energy}`);
@@ -89,6 +104,17 @@ for (const query of CASES) {
       } else if (p.area !== undefined || p.curve) fail(`${what}: the quantum engine has a curve`);
     }
     if (query.includes('worker=0') ? r.threaded.some(Boolean) : !r.threaded.every(Boolean)) fail(`${query}: workers in use: ${r.threaded}`);
+    if (query.includes('engine=card')) {
+      // The numbers a card's picture carries are made of the card's own sums: against JavaScript's, in double.
+      const c = r.carried;
+      if (!c) fail(`${query}: the card has nothing to be held to`);
+      else {
+        if (!(c.norm < 1e-6 && c.purity < 1e-5 && c.energy < 1e-4 && c.x < 1e-4 && c.p < 1e-4)) fail(`${query}: the card's numbers are off JavaScript's by ${JSON.stringify(c)}`);
+        if (c.steps[0] !== c.steps[1]) fail(`${query}: the card takes ${c.steps[0]} steps to a picture, JavaScript ${c.steps[1]}`);
+        if (!(c.fine[0] < 1e-4) !== !(c.fine[1] < 1e-4)) fail(`${query}: the card finds ${c.fine[0]} of the state too fine for the lattice, JavaScript ${c.fine[1]}`);
+      }
+    } else if (r.carried) fail(`${query}: the graphics card is carrying the state`);
+    if (query.includes('lattice=512') && r.lattice !== 512) fail(`${query}: the lattice is ${r.lattice}`);
     if (r.card === query.includes('card=0')) fail(`${query}: the graphics card is ${r.card ? '' : 'not '}drawing`);
     if (r.panes.length !== (query.includes('classical=0') ? 1 : 2)) fail(`${query}: ${r.panes.length} panes`);
     if (query.includes('particle=proton') && !(Math.abs(r.mass - 1836.15) < 0.01 && r.panes[0].dt > 30)) fail(`${query}: the mass is ${r.mass}, the pictures ${r.panes[0].dt} apart`);
@@ -140,6 +166,96 @@ for (const query of CASES) {
     if (await page.eval(SHOWN) !== stopped) fail('the clock: a stopped clock moved');
     for (const e of page.errors) fail(`the clock: ${e}`);
     say('the clock, both ways', `three on and three back: W within ${worst.toExponential(1)}; backward to before the beginning, and on again`);
+  } finally {
+    await page.close();
+  }
+}
+
+// ------------------------------------------------ the state on the graphics card
+
+{
+  const page = await open('/wigner/?scene=double&lattice=128&engine=card&paused=1&panel=0');
+  try {
+    const AT = (k) => `${SHOWN} === ${k} && ${W}.sim.want === null && ${TOGETHER}`;
+    if (!await until(page, `${W}.sim.panes.every((v) => v.picture)`)) fail('the card: no first picture');
+    const purity0 = await page.eval(`${W}.sim.panes[0].picture.obs.purity`);
+    // Far on, by small steps of the clock's own; and held to JavaScript there.
+    await page.eval(`${W}.sim.want = 200`);
+    if (!await until(page, AT(200), 60000)) fail(`the card: picture 200 did not come (it is at ${await page.eval(SHOWN)})`);
+    const far = await page.eval(`${W}.cardtest()`), purity = await page.eval(`${W}.sim.panes[0].picture.obs.purity`);
+    if (!(far.same < 2e-5)) fail(`the card: after 200 pictures W is off JavaScript's by ${far.same}`);
+    // Nothing in the physics moves the purity, and nothing in the card's arithmetic may: it once fell by 3e-7 a picture.
+    if (!(Math.abs(purity - purity0) < 5e-6)) fail(`the card: the purity went from ${purity0} to ${purity} in 200 pictures`);
+    if (far.steps[0] !== far.steps[1]) fail(`the card: ${far.steps[0]} steps to a picture, JavaScript ${far.steps[1]}`);
+    // And all the way back: computed, not remembered, to the state it began as.
+    await page.eval(`${W}.sim.want = 0`);
+    if (!await until(page, AT(0), 60000)) fail('the card: the way back did not come to the beginning');
+    const back = await page.eval(`${W}.selftest()`);
+    if (!(back < 2e-5)) fail(`the card: 200 pictures on and 200 back leave W off by ${back}`);
+    // Another state, and another scene.
+    await page.eval(`${W}.act.sx(0.8)`);
+    await page.eval(`${W}.act.param('h', 3)`);
+    if (!await until(page, `(() => { const r = ${W}.sim.panes[0].runner; return !r.meanwhile && r.first && r.first.epoch === ${W}.sim.epoch; })()`, 20000)) fail('the card: no state after a slider was moved');
+    await page.eval(`${W}.act.step()`);
+    if (!await until(page, AT(1), 20000)) fail('the card: no step after a slider was moved');
+    const moved = await page.eval(`${W}.cardtest()`);
+    if (!(moved && moved.same < 2e-5)) fail(`the card: after another scene, W is off by ${moved && moved.same}`);
+    // The card taken away and given back: everything is made again, and the page goes on.
+    await page.eval(`(() => { const lose = ${W}.plane.gl.getExtension('WEBGL_lose_context'); window.lose = lose; lose.loseContext(); })()`);
+    await page.wait(300);
+    await page.eval(`window.lose.restoreContext()`);
+    if (!await until(page, `(() => { const v = ${W}.sim.panes[0]; return v.picture && !v.runner.meanwhile && v.picture.epoch === ${W}.sim.epoch && ${W}.sim.shown === 0; })()`, 20000)) fail('the card: no picture after the context was lost and given back');
+    await page.eval(`${W}.act.step()`);
+    if (!await until(page, AT(1), 20000)) fail('the card: no step after the context was lost and given back');
+    const again = await page.eval(`${W}.cardtest()`);
+    if (!(again && again.same < 2e-5)) fail(`the card: after the context came back, W is off by ${again && again.same}`);
+    const tint = await page.eval(`(() => { const v = ${W}.sim.panes[0], Wv = v.runner.read(), n = v.runner.n, box = ${W}.sim.world.box; let top = 0, at = 0; for (let g = 0; g < Wv.length; g++) if (Math.abs(Wv[g]) > top) { top = Math.abs(Wv[g]); at = g; }
+      const x = box.x[0] + ((at % n) / n) * (box.x[1] - box.x[0]), p = box.p[0] + (Math.floor(at / n) / n) * (box.p[1] - box.p[0]);
+      const here = ${W}.plane.pixel(v.pane.sx(x), v.pane.sy(p)), back = ${W}.PALETTE[${W}.sim.theme].back.map((c) => Math.round(255 * c)); return Math.max(...here.slice(0, 3).map((c, i) => Math.abs(c - back[i]))); })()`);
+    if (!(tint > 30)) fail(`the card: nothing drawn after the context came back (within ${tint} of the page's colour)`);
+    // (A browser says so when it takes the context away: that line is its own, and no fault of the page's.)
+    for (const e of page.errors) if (!/CONTEXT_LOST|context lost|loseContext/i.test(e)) fail(`the card: ${e}`);
+    say('the state on the graphics card', `200 pictures on: W within ${far.same.toExponential(1)} of JavaScript's, the purity moved by ${Math.abs(purity - purity0).toExponential(1)}; and back: ${back.toExponential(1)}; a lost context survived`);
+  } finally {
+    await page.close();
+  }
+}
+
+// On a lattice larger than 256 a beginning is shown at once, made on the page on one of 256, until the card has its own.
+{
+  const page = await open('/wigner/?scene=quartic&lattice=512&engine=card&paused=1&panel=0&classical=0');
+  try {
+    const OWN = `(() => { const r = ${W}.sim.panes[0].runner; return r.onCard && !r.meanwhile && !!r.first && r.first.epoch === ${W}.sim.epoch && r.first.n === 512; })()`;
+    if (!await until(page, OWN, 30000)) fail('a lattice of 512 on the card: no first state');
+    const first = await page.eval(`${W}.sim.panes[0].runner.meanwhiles`);
+    await page.eval(`${W}.act.sx(0.8)`);
+    const shown = await page.eval(`(() => { const v = ${W}.sim.panes[0], p = v.runner.pictures.get(0); return { n: p.n, epoch: p.epoch === ${W}.sim.epoch, x: p.obs.x, sx: p.obs.sx }; })()`);
+    if (!await until(page, OWN, 30000)) fail('a lattice of 512 on the card: no state of its own after the packet was made wider');
+    const r = await page.eval(`(() => { const v = ${W}.sim.panes[0], p = v.runner.first; return { count: v.runner.meanwhiles, sx: p.obs.sx, x: p.obs.x }; })()`);
+    if (first !== 1 || r.count !== 2) fail(`a lattice of 512 on the card: ${first}, then ${r.count} beginnings shown meanwhile`);
+    // (If the worker was the quicker, what is there at once is already the card's own: either way it is the state asked for.)
+    if (!(shown.epoch && (shown.n === 256 || shown.n === 512) && Math.abs(shown.sx - r.sx) < 1e-3 && Math.abs(shown.x - r.x) < 1e-3)) fail(`a lattice of 512 on the card: shown meanwhile ${JSON.stringify(shown)}, then ${JSON.stringify(r)}`);
+    await page.eval(`${W}.act.step()`);
+    if (!await until(page, `${SHOWN} === 1 && ${W}.sim.want === null && ${TOGETHER}`, 60000)) fail('a lattice of 512 on the card: no step');
+    const c = await page.eval(`${W}.cardtest()`);
+    if (!(c && c.same < 2e-5 && c.steps[0] === c.steps[1])) fail(`a lattice of 512 on the card: ${JSON.stringify(c)}`);
+    for (const e of page.errors) fail(`a lattice of 512 on the card: ${e}`);
+    say('a lattice of 512 on the card', `shown at once from one of ${shown.n}; then its own, W within ${c.same.toExponential(1)} of JavaScript's`);
+  } finally {
+    await page.close();
+  }
+}
+
+// An address that asks for a lattice this device cannot run gets the largest it can.
+{
+  const page = await open('/wigner/?scene=quartic&lattice=4096&paused=1&panel=0');
+  try {
+    await until(page, `!!${W}.sim.panes[0].picture && !${W}.sim.panes[0].runner.meanwhile`, 60000);
+    const r = await page.eval(`({ lattice: ${W}.sim.lattice, sizes: ${W}.sizes(), onCard: ${W}.sim.panes[0].runner.onCard, cards: ${W}.onCard(${W}.sim.lattice), listed: [...document.querySelectorAll('#lattice option')].map((o) => Number(o.value)), chosen: Number(document.getElementById('lattice').value) })`);
+    if (r.lattice !== Math.max(...r.sizes) || r.chosen !== r.lattice || r.listed.join() !== r.sizes.join()) fail(`a lattice of 4096 asked for: ${JSON.stringify(r)}`);
+    if (r.onCard !== r.cards) fail(`a lattice of ${r.lattice}: its state is ${r.onCard ? '' : 'not '}on the card, and the page reckons it ${r.cards ? 'is' : 'is not'}`);
+    for (const e of page.errors) fail(`a lattice of 4096 asked for: ${e}`);
+    say('a lattice of 4096 asked for', `this card runs up to ${Math.max(...r.sizes)}, and that is what is shown${r.onCard ? ', on the card' : ''}`);
   } finally {
     await page.close();
   }
